@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
@@ -100,9 +101,59 @@ function setVisitorCookie(request: FastifyRequest, reply: FastifyReply, visitorI
   });
 }
 
+const MEDIA_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[4][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const COVER_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[4][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(jpg|png|webp|gif)$/i;
+const ROM_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[4][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.nes$/i;
+const LONG_CACHE = 'public, max-age=31536000, immutable';
+
+function parseCoverFile(file: string): { id: string; ext: string } | null {
+  const match = COVER_FILE.exec(file);
+  if (!match || !MEDIA_ID.test(match[1])) {
+    return null;
+  }
+  return { id: match[1], ext: match[2].toLowerCase() };
+}
+
+function parseRomFile(file: string): string | null {
+  const match = ROM_FILE.exec(file);
+  if (!match || !MEDIA_ID.test(match[1])) {
+    return null;
+  }
+  return match[1];
+}
+
+async function revalidateGames() {
+  const base = process.env.WEB_INTERNAL_BASE?.replace(/\/$/, '');
+  const secret = process.env.REVALIDATE_SECRET;
+  if (!base || !secret) {
+    return;
+  }
+  try {
+    const response = await fetch(`${base}/api/revalidate`, {
+      method: 'POST',
+      headers: { 'x-revalidate-secret': secret },
+    });
+    if (!response.ok) {
+      app.log.warn({ status: response.status }, 'revalidate failed');
+    }
+  } catch (error) {
+    app.log.warn({ err: error }, 'revalidate failed');
+  }
+}
+
 app.get('/api/health', async () => ({ ok: true }));
 
-app.get('/api/games', async () => store.list());
+app.get('/api/games', async (request, reply) => {
+  const games = await store.list();
+  const payload = JSON.stringify(games);
+  const etag = `"${createHash('sha1').update(payload).digest('hex')}"`;
+  reply.header('Cache-Control', 'no-cache');
+  reply.header('ETag', etag);
+  if (request.headers['if-none-match'] === etag) {
+    return reply.code(304).send();
+  }
+  return reply.type('application/json').send(payload);
+});
 
 app.get<{ Params: { id: string } }>('/api/games/:id', async (request) => {
   const game = await store.get(request.params.id);
@@ -117,7 +168,7 @@ app.get<{ Params: { id: string } }>('/api/games/:id/cover', async (request, repl
   if (!cover) {
     throw new GameStoreError('not found', 404);
   }
-  return reply.type(coverContentType(cover.ext)).send(cover.data);
+  return reply.header('Cache-Control', 'no-cache').type(coverContentType(cover.ext)).send(cover.data);
 });
 
 app.get<{ Params: { id: string } }>('/api/games/:id/rom', async (request, reply) => {
@@ -126,9 +177,34 @@ app.get<{ Params: { id: string } }>('/api/games/:id/rom', async (request, reply)
     throw new GameStoreError('not found', 404);
   }
   return reply
+    .header('Cache-Control', LONG_CACHE)
     .header('Content-Disposition', `attachment; filename="${request.params.id}.nes"`)
     .type('application/octet-stream')
     .send(data);
+});
+
+app.get<{ Params: { file: string } }>('/covers/:file', async (request, reply) => {
+  const parsed = parseCoverFile(request.params.file);
+  if (!parsed) {
+    throw new GameStoreError('not found', 404);
+  }
+  const data = await store.readCoverFile(parsed.id, parsed.ext);
+  if (!data) {
+    throw new GameStoreError('not found', 404);
+  }
+  return reply.header('Cache-Control', LONG_CACHE).type(coverContentType(parsed.ext)).send(data);
+});
+
+app.get<{ Params: { file: string } }>('/roms/:file', async (request, reply) => {
+  const id = parseRomFile(request.params.file);
+  if (!id) {
+    throw new GameStoreError('not found', 404);
+  }
+  const data = await store.readRomFile(id);
+  if (!data) {
+    throw new GameStoreError('not found', 404);
+  }
+  return reply.header('Cache-Control', LONG_CACHE).type('application/octet-stream').send(data);
 });
 
 app.post('/api/track/visit', async (request, reply) => {
@@ -202,6 +278,7 @@ app.post('/api/admin/games', async (request, reply) => {
     throw new GameStoreError('cover and rom are required', 400);
   }
   const game = await store.create({ title, cover: cover.data, coverMime: cover.mime, rom });
+  await revalidateGames();
   return reply.code(201).send(game);
 });
 
@@ -212,13 +289,20 @@ app.put<{ Params: { id: string } }>('/api/admin/games/:id/cover', async (request
     throw new GameStoreError('cover is required', 400);
   }
   const data = await file.toBuffer();
-  return store.updateCover(request.params.id, data, file.mimetype);
+  const game = await store.updateCover(request.params.id, data, file.mimetype);
+  await revalidateGames();
+  return game;
 });
 
 app.delete<{ Params: { id: string } }>('/api/admin/games/:id', async (request, reply) => {
   await requireAdmin(request);
   await store.remove(request.params.id);
+  await revalidateGames();
   return reply.code(204).send();
 });
+
+if (seeded.inserted > 0 || seeded.updated > 0) {
+  await revalidateGames();
+}
 
 await app.listen({ port: PORT, host: HOST });

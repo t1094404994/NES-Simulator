@@ -37,4 +37,5 @@ services:
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/certbot:/var/www/certbot:ro
+      - server-data:/data:ro
     restart: unless-stopped

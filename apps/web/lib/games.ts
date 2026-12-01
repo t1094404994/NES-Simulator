@@ -1,9 +1,11 @@
 import { cache } from 'react';
 import { API, apiUrl, serverApiBase, type GameItem } from '@/lib/api';
 
+const gameFetch = { next: { revalidate: 300, tags: ['games'] } };
+
 export const fetchGames = cache(async (): Promise<GameItem[] | null> => {
   try {
-    const response = await fetch(apiUrl(serverApiBase(), API.games), { cache: 'no-store' });
+    const response = await fetch(apiUrl(serverApiBase(), API.games), gameFetch);
     if (!response.ok) {
       return null;
     }
@@ -14,7 +16,7 @@ export const fetchGames = cache(async (): Promise<GameItem[] | null> => {
 });
 
 export const fetchGame = cache(async (id: string): Promise<GameItem | null> => {
-  const response = await fetch(apiUrl(serverApiBase(), API.game(id)), { cache: 'no-store' });
+  const response = await fetch(apiUrl(serverApiBase(), API.game(id)), gameFetch);
   if (response.status === 404) {
     return null;
   }

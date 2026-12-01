@@ -11,6 +11,8 @@ services:
       DATABASE_URL: file:/data/games.db
       SOURCE_DIR: /source
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000}
+      WEB_INTERNAL_BASE: http://web:3000
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-nes-revalidate}
     volumes:
       - server-data:/data
       - ./source:/source:ro
@@ -36,6 +38,7 @@ services:
         NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE-}
     environment:
       API_INTERNAL_BASE: http://server:8787
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-nes-revalidate}
     depends_on:
       server:
         condition: service_healthy
@@ -63,6 +66,8 @@ services:
         condition: service_started
       admin:
         condition: service_started
+    volumes:
+      - server-data:/data:ro
 
 volumes:
   server-data:

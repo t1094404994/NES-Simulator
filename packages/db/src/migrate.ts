@@ -49,7 +49,7 @@ async function prisma(databaseUrl: string, dataDir: string, args: string[]): Pro
     throw new Error('prisma cli is missing');
   }
   const entry = path.join(path.dirname(prismaPkgPath), bin);
-  const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const packageRoot = findDbPackageRoot();
   await execFileAsync(process.execPath, [entry, ...args], {
     cwd: packageRoot,
     env: {
@@ -102,6 +102,28 @@ function removeDatabase(file: string): void {
       unlinkSync(target);
     }
   }
+}
+
+function findDbPackageRoot(): string {
+  const starts = [path.dirname(fileURLToPath(import.meta.url)), process.cwd()];
+  for (const start of starts) {
+    let dir = start;
+    for (let i = 0; i < 8; i += 1) {
+      if (existsSync(path.join(dir, 'prisma', 'schema.prisma')) && existsSync(path.join(dir, 'package.json'))) {
+        return dir;
+      }
+      const nested = path.join(dir, 'packages', 'db');
+      if (existsSync(path.join(nested, 'prisma', 'schema.prisma'))) {
+        return nested;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) {
+        break;
+      }
+      dir = parent;
+    }
+  }
+  throw new Error('cannot find @nes/db package root');
 }
 
 function commandOutput(error: unknown): string {

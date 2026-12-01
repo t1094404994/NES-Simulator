@@ -8,6 +8,7 @@ import { fetchGames } from '@/lib/games';
 import { htmlLang, localePath, messagesFor, resolveLocale } from '@/lib/i18n';
 import { absoluteUrl, SITE_NAME } from '@/lib/seo';
 
+// fetch 上的 revalidate 仍然会写入数据缓存。保留动态渲染，避免构建镜像时把连不上后台的空列表写进页面。
 export const dynamic = 'force-dynamic';
 
 type HomePageProps = {

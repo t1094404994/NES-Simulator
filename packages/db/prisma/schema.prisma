@@ -8,14 +8,35 @@ datasource db {
 }
 
 model Game {
-  id         String   @id
-  title      String
-  cover      Bytes?
-  coverExt   String?
-  rom        Bytes
-  sourceName String?  @unique
-  createdAt  DateTime @default(now())
-  plays      Play[]
+  id           String       @id
+  title        String
+  cover        Bytes?
+  coverExt     String?
+  coverRev     Int          @default(0)
+  rom          Bytes?
+  sourceName   String?      @unique
+  createdAt    DateTime     @default(now())
+  lastPlayedAt DateTime?
+  plays        Play[]
+  playDailies  PlayDaily[]
+  players      GamePlayer[]
+}
+
+model PlayDaily {
+  gameId String
+  day    String
+  plays  Int
+  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, day])
+}
+
+model GamePlayer {
+  gameId    String
+  visitorId String
+  game      Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, visitorId])
 }
 
 model User {

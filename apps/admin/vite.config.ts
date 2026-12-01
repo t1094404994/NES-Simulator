@@ -21,6 +21,14 @@ export default defineConfig({
         target: 'http://127.0.0.1:8787',
         changeOrigin: true,
       },
+      '/covers': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
+      '/roms': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
     },
   },
 });

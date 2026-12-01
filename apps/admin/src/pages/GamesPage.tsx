@@ -31,7 +31,6 @@ export function GamesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [coverVersion, setCoverVersion] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
   const [coverGame, setCoverGame] = useState<GameItem | null>(null);
   const [deleteGame, setDeleteGame] = useState<GameItem | null>(null);
@@ -142,7 +141,7 @@ export function GamesPage() {
                   <TableCell>
                     <Box
                       component="img"
-                      src={`${game.coverUrl}?v=${coverVersion}`}
+                      src={game.coverUrl}
                       alt=""
                       sx={{ width: 72, height: 54, objectFit: 'cover', borderRadius: 1, bgcolor: 'action.hover', display: 'block' }}
                     />
@@ -189,7 +188,6 @@ export function GamesPage() {
           onClose={() => setCoverGame(null)}
           onSaved={() => {
             setCoverGame(null);
-            setCoverVersion((value) => value + 1);
             setNotice('已更换封面');
             void load();
           }}

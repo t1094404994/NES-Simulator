@@ -16,7 +16,8 @@ FROM server-deps AS server-src
 COPY apps/server apps/server
 COPY packages/db packages/db
 COPY packages/shared packages/shared
-RUN pnpm --filter @nes/db exec prisma generate
+RUN pnpm --filter @nes/db exec prisma generate \
+  && pnpm --filter nes-server build
 
 FROM node:24-bookworm-slim AS server
 RUN apt-get update \
@@ -28,7 +29,7 @@ ENV NODE_ENV=production
 ENV PORT=8787
 ENV DATA_DIR=/data
 EXPOSE 8787
-CMD ["apps/server/node_modules/.bin/tsx", "apps/server/src/index.ts"]
+CMD ["node", "apps/server/dist/index.js"]
 
 FROM base AS web-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

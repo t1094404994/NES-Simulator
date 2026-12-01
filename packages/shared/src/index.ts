@@ -31,7 +31,7 @@ export const API = {
   games: '/api/games',
   game: (id: string) => `/api/games/${id}`,
   cover: (id: string) => `/api/games/${id}/cover`,
-  rom: (id: string) => `/api/games/${id}/rom`,
+  rom: (id: string) => `/roms/${id}.nes`,
   adminGames: '/api/admin/games',
   adminGame: (id: string) => `/api/admin/games/${id}`,
   adminGameCover: (id: string) => `/api/admin/games/${id}/cover`,
@@ -55,11 +55,18 @@ export function coverSrc(base: string, coverUrl: string): string {
   return apiUrl(base, coverUrl);
 }
 
-export function toGameItem(game: { id: string; title: string; createdAt: number }): GameItem {
+export function toGameItem(game: {
+  id: string;
+  title: string;
+  createdAt: number;
+  coverExt?: string | null;
+  coverRev?: number;
+}): GameItem {
+  const rev = game.coverRev ?? 0;
   return {
     id: game.id,
     title: game.title,
-    coverUrl: API.cover(game.id),
+    coverUrl: game.coverExt ? `/covers/${game.id}.${game.coverExt}?v=${rev}` : API.cover(game.id),
     createdAt: game.createdAt,
   };
 }

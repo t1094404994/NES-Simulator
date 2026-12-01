@@ -23,6 +23,18 @@ const nextConfig: NextConfig = {
       '@nes/shared': sharedEntry,
     },
   },
+  async headers() {
+    return [
+      {
+        source: '/:lang',
+        headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      },
+      {
+        source: '/:lang/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

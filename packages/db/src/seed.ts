@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../generated/prisma/client';
+import { readCoverFile, removeCoverFile, writeCoverFile, writeRomFile } from './media';
 
 const TITLES: Record<string, string> = {
   'dq-cn': '勇者斗恶龙',
@@ -59,8 +60,8 @@ async function loadCover(sourceDir: string, filename: string): Promise<Buffer> {
   return readFile(path.join(coversDir, 'default.png'));
 }
 
-/** 把目录里的 .nes 写入游戏表。已有 ROM 只在封面变化时更新封面。 */
-export async function seedSourceGames(prisma: PrismaClient, sourceDir: string): Promise<SeedResult> {
+/** 把目录里的 .nes 写入游戏表。已有 ROM 只在封面文件变化时更新封面。 */
+export async function seedSourceGames(prisma: PrismaClient, sourceDir: string, dataDir: string): Promise<SeedResult> {
   let names: string[];
   try {
     names = await readdir(sourceDir);
@@ -84,28 +85,38 @@ export async function seedSourceGames(prisma: PrismaClient, sourceDir: string): 
     const cover = await loadCover(sourceDir, filename);
     const existing = await prisma.game.findUnique({
       where: { sourceName: filename },
-      select: { id: true, cover: true },
+      select: { id: true, cover: true, coverExt: true },
     });
     if (existing) {
-      if (existing.cover && sameBytes(existing.cover, cover)) {
+      const current = existing.coverExt
+        ? await readCoverFile(dataDir, existing.id, existing.coverExt)
+        : null;
+      const stored = current ?? (existing.cover ? Buffer.from(existing.cover) : null);
+      if (stored && sameBytes(stored, cover)) {
         skipped += 1;
         continue;
       }
+      await writeCoverFile(dataDir, existing.id, 'png', cover);
+      if (existing.coverExt && existing.coverExt !== 'png') {
+        await removeCoverFile(dataDir, existing.id, existing.coverExt);
+      }
       await prisma.game.update({
         where: { id: existing.id },
-        data: { cover: new Uint8Array(cover), coverExt: 'png' },
+        data: { cover: null, coverExt: 'png', coverRev: { increment: 1 } },
       });
       updated += 1;
       continue;
     }
     const title = titleFromFilename(filename).slice(0, 80);
+    const id = randomUUID();
+    await writeRomFile(dataDir, id, rom);
+    await writeCoverFile(dataDir, id, 'png', cover);
     await prisma.game.create({
       data: {
-        id: randomUUID(),
+        id,
         title,
-        cover: new Uint8Array(cover),
         coverExt: 'png',
-        rom: new Uint8Array(rom),
+        coverRev: 1,
         sourceName: filename,
       },
     });

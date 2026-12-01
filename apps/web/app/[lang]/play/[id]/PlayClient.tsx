@@ -9,7 +9,6 @@ import { loadRom, peekGame, peekRom, rememberGame } from '@/lib/playCache';
 import { trackEvent } from '@/lib/track';
 import { errorHref, readRomError } from '@/lib/rom';
 import { useI18n } from '@/app/providers';
-import { API } from '@nes/shared';
 
 function loadMessage(err: unknown): string {
   if (err instanceof Error) {
@@ -28,13 +27,16 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
   const id = params.id;
   const [rom, setRom] = useState<ArrayBuffer | null>(null);
   const [title, setTitle] = useState(initialGame?.title ?? '');
-  const coverUrl = coverSrc(initialGame?.coverUrl ?? API.cover(id));
+  const [coverUrl, setCoverUrl] = useState<string | null>(initialGame?.coverUrl ? coverSrc(initialGame.coverUrl) : null);
   const trackedPlay = useRef('');
 
   useEffect(() => {
     if (initialGame && initialGame.id === id) {
       rememberGame(initialGame);
       setTitle(initialGame.title);
+      if (initialGame.coverUrl) {
+        setCoverUrl(coverSrc(initialGame.coverUrl));
+      }
     }
     let cancel = false;
     const known = peekGame(id);
@@ -68,6 +70,9 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
       }
       if (!cancel) {
         setTitle(game.title);
+        if (game.coverUrl) {
+          setCoverUrl(coverSrc(game.coverUrl));
+        }
         setRom(buffer);
         if (trackedPlay.current !== id) {
           trackedPlay.current = id;

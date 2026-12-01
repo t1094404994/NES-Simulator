@@ -6,7 +6,6 @@ import { PlayShell } from '@/components/PlayShell';
 import { stripLocale } from '@/lib/i18n';
 import { coverSrc } from '@/lib/api';
 import { peekGame } from '@/lib/playCache';
-import { API } from '@nes/shared';
 
 function playId(pathname: string): string {
   const parts = stripLocale(pathname).split('/').filter(Boolean);
@@ -20,7 +19,7 @@ export default function PlayLoading() {
   const pathname = usePathname();
   const id = playId(pathname);
   const [title, setTitle] = useState('');
-  const [coverUrl, setCoverUrl] = useState<string | null>(id ? coverSrc(API.cover(id)) : null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const known = peekGame(id);
@@ -28,9 +27,7 @@ export default function PlayLoading() {
       return;
     }
     setTitle(known.title);
-    if (!id) {
-      setCoverUrl(coverSrc(known.coverUrl));
-    }
+    setCoverUrl(coverSrc(known.coverUrl));
   }, [id]);
 
   return <PlayShell title={title} coverUrl={coverUrl} />;

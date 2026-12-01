@@ -6,6 +6,18 @@ import { toGameItem, type AdminStats, type GameItem } from '@nes/shared';
 import { PrismaClient } from '../generated/prisma/client';
 import { migrateDatabase } from './migrate';
 import { hashPassword, verifyPassword } from './password';
+import {
+  coverFilePath,
+  ensureMediaDirs,
+  fileExists,
+  readCoverFile,
+  readRomFile,
+  removeCoverFile,
+  removeGameMedia,
+  romFilePath,
+  writeCoverFile,
+  writeRomFile,
+} from './media';
 import { seedSourceGames, type SeedResult } from './seed';
 
 const DEFAULT_ADMIN_EMAIL = 'txz@nes.com';
@@ -85,14 +97,26 @@ function isUniqueError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code: string }).code === 'P2002';
 }
 
-function toStored(row: { id: string; title: string; coverExt: string | null; createdAt: Date }): StoredGame {
+function toStored(row: {
+  id: string;
+  title: string;
+  coverExt: string | null;
+  coverRev: number;
+  createdAt: Date;
+}): StoredGame {
   return {
-    ...toGameItem({ id: row.id, title: row.title, createdAt: row.createdAt.getTime() }),
+    ...toGameItem({
+      id: row.id,
+      title: row.title,
+      createdAt: row.createdAt.getTime(),
+      coverExt: row.coverExt,
+      coverRev: row.coverRev,
+    }),
     coverExt: row.coverExt,
   };
 }
 
-/** Prisma + SQLite。封面和 ROM 存在游戏行里。 */
+/** Prisma + SQLite。封面和 ROM 放在数据目录的文件里。 */
 export class GameStore {
   private prisma: PrismaClient | null = null;
   readonly databaseUrl: string;
@@ -107,6 +131,9 @@ export class GameStore {
     this.prisma = new PrismaClient({
       adapter: new PrismaBetterSqlite3({ url: this.databaseUrl }),
     });
+    await ensureMediaDirs(this.dataDir);
+    await this.exportMedia();
+    await this.backfillPlayStats();
   }
 
   private db(): PrismaClient {
@@ -117,13 +144,13 @@ export class GameStore {
   }
 
   async seedFromDirectory(sourceDir: string): Promise<SeedResult> {
-    return seedSourceGames(this.db(), sourceDir);
+    return seedSourceGames(this.db(), sourceDir, this.dataDir);
   }
 
   async list(): Promise<StoredGame[]> {
     const rows = await this.db().game.findMany({
       orderBy: { createdAt: 'desc' },
-      select: { id: true, title: true, coverExt: true, createdAt: true },
+      select: { id: true, title: true, coverExt: true, coverRev: true, createdAt: true },
     });
     return rows.map(toStored);
   }
@@ -132,7 +159,7 @@ export class GameStore {
     this.assertId(id);
     const row = await this.db().game.findUnique({
       where: { id },
-      select: { id: true, title: true, coverExt: true, createdAt: true },
+      select: { id: true, title: true, coverExt: true, coverRev: true, createdAt: true },
     });
     return row ? toStored(row) : null;
   }
@@ -141,21 +168,28 @@ export class GameStore {
     this.assertId(id);
     const row = await this.db().game.findUnique({
       where: { id },
-      select: { cover: true, coverExt: true },
+      select: { coverExt: true },
     });
-    if (!row?.cover || !row.coverExt) {
+    if (!row?.coverExt) {
       return null;
     }
-    return { ext: row.coverExt, data: Buffer.from(row.cover) };
+    const data = await readCoverFile(this.dataDir, id, row.coverExt);
+    return data ? { ext: row.coverExt, data } : null;
   }
 
   async readRom(id: string): Promise<Buffer | null> {
     this.assertId(id);
-    const row = await this.db().game.findUnique({
-      where: { id },
-      select: { rom: true },
-    });
-    return row ? Buffer.from(row.rom) : null;
+    return readRomFile(this.dataDir, id);
+  }
+
+  async readCoverFile(id: string, ext: string): Promise<Buffer | null> {
+    this.assertId(id);
+    return readCoverFile(this.dataDir, id, ext);
+  }
+
+  async readRomFile(id: string): Promise<Buffer | null> {
+    this.assertId(id);
+    return readRomFile(this.dataDir, id);
   }
 
   async create(input: { title: string; cover: Buffer; coverMime: string; rom: Buffer }): Promise<StoredGame> {
@@ -172,15 +206,21 @@ export class GameStore {
     }
 
     const id = randomUUID();
-    await this.db().game.create({
-      data: {
-        id,
-        title,
-        cover: new Uint8Array(input.cover),
-        coverExt,
-        rom: new Uint8Array(input.rom),
-      },
-    });
+    await writeRomFile(this.dataDir, id, input.rom);
+    await writeCoverFile(this.dataDir, id, coverExt, input.cover);
+    try {
+      await this.db().game.create({
+        data: {
+          id,
+          title,
+          coverExt,
+          coverRev: 1,
+        },
+      });
+    } catch (error) {
+      await removeGameMedia(this.dataDir, id);
+      throw error;
+    }
     const created = await this.get(id);
     if (!created) {
       throw new GameStoreError('failed to save game', 500);
@@ -194,6 +234,7 @@ export class GameStore {
       throw new GameStoreError('not found', 404);
     }
     await this.db().game.delete({ where: { id } });
+    await removeGameMedia(this.dataDir, id);
     return game;
   }
 
@@ -206,9 +247,13 @@ export class GameStore {
     if (!coverExt) {
       throw new GameStoreError('cover must be jpg, png, webp, or gif', 400);
     }
+    await writeCoverFile(this.dataDir, id, coverExt, cover);
+    if (game.coverExt && game.coverExt !== coverExt) {
+      await removeCoverFile(this.dataDir, id, game.coverExt);
+    }
     await this.db().game.update({
       where: { id },
-      data: { cover: new Uint8Array(cover), coverExt },
+      data: { cover: null, coverExt, coverRev: { increment: 1 } },
     });
     const updated = await this.get(id);
     if (!updated) {
@@ -320,59 +365,149 @@ export class GameStore {
       throw new GameStoreError('not found', 404);
     }
     const id = await this.recordVisit(visitorId);
-    await this.db().play.create({
-      data: {
-        id: randomUUID(),
-        gameId,
-        visitorId: id,
-      },
+    const day = shanghaiDay();
+    await this.db().playDaily.upsert({
+      where: { gameId_day: { gameId, day } },
+      create: { gameId, day, plays: 1 },
+      update: { plays: { increment: 1 } },
+    });
+    try {
+      await this.db().gamePlayer.create({ data: { gameId, visitorId: id } });
+    } catch (error) {
+      if (!isUniqueError(error)) {
+        throw error;
+      }
+    }
+    await this.db().game.update({
+      where: { id: gameId },
+      data: { lastPlayedAt: new Date() },
     });
     return id;
   }
 
   async stats(): Promise<AdminStats> {
     const day = shanghaiDay();
-    const [totalVisitors, todayVisits, totalPlays, games, grouped, playerGroups] = await Promise.all([
+    const [totalVisitors, todayVisits, playSum, games, grouped, playerGroups] = await Promise.all([
       this.db().visitor.count(),
       this.db().visit.count({ where: { day } }),
-      this.db().play.count(),
-      this.list(),
-      this.db().play.groupBy({
-        by: ['gameId'],
-        _count: { id: true },
-        _max: { createdAt: true },
+      this.db().playDaily.aggregate({ _sum: { plays: true } }),
+      this.db().game.findMany({
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          coverExt: true,
+          coverRev: true,
+          createdAt: true,
+          lastPlayedAt: true,
+        },
       }),
-      this.db().play.groupBy({
-        by: ['gameId', 'visitorId'],
+      this.db().playDaily.groupBy({
+        by: ['gameId'],
+        _sum: { plays: true },
+      }),
+      this.db().gamePlayer.groupBy({
+        by: ['gameId'],
+        _count: { visitorId: true },
       }),
     ]);
-    const playsByGame = new Map(grouped.map((row) => [row.gameId, row]));
-    const playersByGame = new Map<string, number>();
-    for (const row of playerGroups) {
-      if (!row.visitorId) {
-        continue;
-      }
-      playersByGame.set(row.gameId, (playersByGame.get(row.gameId) ?? 0) + 1);
-    }
+    const playsByGame = new Map(grouped.map((row) => [row.gameId, row._sum.plays ?? 0]));
+    const playersByGame = new Map(playerGroups.map((row) => [row.gameId, row._count.visitorId]));
     const gameStats = games
       .map((game) => {
-        const bucket = playsByGame.get(game.id);
+        const stored = toStored(game);
         return {
           id: game.id,
           title: game.title,
-          coverUrl: game.coverUrl,
-          plays: bucket?._count.id ?? 0,
+          coverUrl: stored.coverUrl,
+          plays: playsByGame.get(game.id) ?? 0,
           players: playersByGame.get(game.id) ?? 0,
-          lastPlayedAt: bucket?._max.createdAt ? bucket._max.createdAt.getTime() : null,
+          lastPlayedAt: game.lastPlayedAt ? game.lastPlayedAt.getTime() : null,
         };
       })
       .sort((left, right) => right.plays - left.plays || left.title.localeCompare(right.title, 'zh'));
     return {
       visitors: { total: totalVisitors, today: todayVisits },
-      plays: { total: totalPlays },
+      plays: { total: playSum._sum.plays ?? 0 },
       games: games.length,
       gameStats,
     };
+  }
+
+  private async exportMedia(): Promise<void> {
+    const rows = await this.db().game.findMany({
+      select: { id: true, cover: true, coverExt: true, coverRev: true, rom: true },
+    });
+    for (const row of rows) {
+      if (row.cover && row.coverExt && !(await fileExists(coverFilePath(this.dataDir, row.id, row.coverExt)))) {
+        await writeCoverFile(this.dataDir, row.id, row.coverExt, Buffer.from(row.cover));
+      }
+      if (row.rom && row.rom.byteLength > 0 && !(await fileExists(romFilePath(this.dataDir, row.id)))) {
+        await writeRomFile(this.dataDir, row.id, Buffer.from(row.rom));
+      }
+      const coverOnDisk = Boolean(row.coverExt) && await fileExists(coverFilePath(this.dataDir, row.id, row.coverExt!));
+      const romOnDisk = await fileExists(romFilePath(this.dataDir, row.id));
+      const nextRev = row.coverRev === 0 && coverOnDisk ? 1 : row.coverRev;
+      const clearCover = Boolean(row.cover) && coverOnDisk;
+      const clearRom = Boolean(row.rom && row.rom.byteLength > 0) && romOnDisk;
+      if (!clearCover && !clearRom && nextRev === row.coverRev) {
+        continue;
+      }
+      await this.db().game.update({
+        where: { id: row.id },
+        data: {
+          cover: clearCover ? null : undefined,
+          rom: clearRom ? null : undefined,
+          coverRev: nextRev,
+        },
+      });
+    }
+  }
+
+  /** 只在汇总表还是空的、且旧 Play 表有记录时回填一次。 */
+  private async backfillPlayStats(): Promise<void> {
+    const [daily, playCount] = await Promise.all([
+      this.db().playDaily.count(),
+      this.db().play.count(),
+    ]);
+    if (daily > 0 || playCount === 0) {
+      return;
+    }
+    const rows = await this.db().play.findMany({
+      select: { gameId: true, visitorId: true, createdAt: true },
+    });
+    const byDay = new Map<string, { gameId: string; day: string; plays: number }>();
+    const players = new Map<string, { gameId: string; visitorId: string }>();
+    const lastPlayed = new Map<string, Date>();
+    for (const row of rows) {
+      const day = shanghaiDay(row.createdAt);
+      const dayKey = `${row.gameId}\0${day}`;
+      const bucket = byDay.get(dayKey);
+      if (bucket) {
+        bucket.plays += 1;
+      } else {
+        byDay.set(dayKey, { gameId: row.gameId, day, plays: 1 });
+      }
+      if (row.visitorId) {
+        players.set(`${row.gameId}\0${row.visitorId}`, { gameId: row.gameId, visitorId: row.visitorId });
+      }
+      const previous = lastPlayed.get(row.gameId);
+      if (!previous || row.createdAt > previous) {
+        lastPlayed.set(row.gameId, row.createdAt);
+      }
+    }
+    const dailyRows = [...byDay.values()];
+    const playerRows = [...players.values()];
+    for (let index = 0; index < dailyRows.length; index += 200) {
+      await this.db().playDaily.createMany({ data: dailyRows.slice(index, index + 200) });
+    }
+    for (let index = 0; index < playerRows.length; index += 200) {
+      await this.db().gamePlayer.createMany({ data: playerRows.slice(index, index + 200) });
+    }
+    await Promise.all([...lastPlayed.entries()].map(([id, lastPlayedAt]) => this.db().game.update({
+      where: { id },
+      data: { lastPlayedAt },
+    })));
   }
 
   private async ensureVisitor(visitorId: string | null): Promise<string> {
