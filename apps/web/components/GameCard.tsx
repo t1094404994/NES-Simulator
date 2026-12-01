@@ -1,5 +1,6 @@
 'use client';
 
+import { gamePublicPath, gameTitle } from '@nes/shared';
 import { Heading } from '@radix-ui/themes';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
@@ -16,6 +17,7 @@ function warm(game: GameItem) {
 
 export function GameCard({ game }: { game: GameItem }) {
   const { locale } = useI18n();
+  const title = gameTitle(game, locale);
   const ref = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
@@ -35,14 +37,14 @@ export function GameCard({ game }: { game: GameItem }) {
   return (
     <Link
       ref={ref}
-      href={localePath(locale, `/play/${game.id}`)}
+      href={localePath(locale, gamePublicPath(game))}
       className="game-card"
       onPointerEnter={() => warm(game)}
       onPointerDown={() => warm(game)}
       onFocus={() => warm(game)}
     >
-      <img className="cover" src={coverSrc(game.coverUrl)} alt={game.title} />
-      <Heading className="game-title" as="h2" size="3">{game.title}</Heading>
+      <img className="cover" src={coverSrc(game.coverUrl)} alt={title} />
+      <Heading className="game-title" as="h2" size="3">{title}</Heading>
     </Link>
   );
 }

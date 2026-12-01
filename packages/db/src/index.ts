@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
-import { toGameItem, type AdminStats, type GameItem } from '@nes/shared';
+import { slugifyEnglishName, toGameItem, type AdminStats, type GameItem } from '@nes/shared';
 import { PrismaClient } from '../generated/prisma/client';
 import { migrateDatabase } from './migrate';
 import { hashPassword, verifyPassword } from './password';
@@ -18,6 +18,7 @@ import {
   writeCoverFile,
   writeRomFile,
 } from './media';
+import { resolveStoredNames } from './names';
 import { seedSourceGames, type SeedResult } from './seed';
 
 const DEFAULT_ADMIN_EMAIL = 'txz@nes.com';
@@ -26,6 +27,19 @@ const ADMIN_ROLE = 'admin';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[4][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const gameSelect = {
+  id: true,
+  title: true,
+  titleZh: true,
+  titleEn: true,
+  slug: true,
+  coverExt: true,
+  coverRev: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 const COVER_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -100,15 +114,23 @@ function isUniqueError(error: unknown): boolean {
 function toStored(row: {
   id: string;
   title: string;
+  titleZh: string;
+  titleEn: string;
+  slug: string | null;
   coverExt: string | null;
   coverRev: number;
   createdAt: Date;
+  updatedAt: Date;
 }): StoredGame {
   return {
     ...toGameItem({
       id: row.id,
       title: row.title,
+      titleZh: row.titleZh,
+      titleEn: row.titleEn,
+      slug: row.slug,
       createdAt: row.createdAt.getTime(),
+      updatedAt: row.updatedAt.getTime(),
       coverExt: row.coverExt,
       coverRev: row.coverRev,
     }),
@@ -134,6 +156,7 @@ export class GameStore {
     await ensureMediaDirs(this.dataDir);
     await this.exportMedia();
     await this.backfillPlayStats();
+    await this.backfillNames();
   }
 
   private db(): PrismaClient {
@@ -150,7 +173,7 @@ export class GameStore {
   async list(): Promise<StoredGame[]> {
     const rows = await this.db().game.findMany({
       orderBy: { createdAt: 'desc' },
-      select: { id: true, title: true, coverExt: true, coverRev: true, createdAt: true },
+      select: gameSelect,
     });
     return rows.map(toStored);
   }
@@ -159,7 +182,21 @@ export class GameStore {
     this.assertId(id);
     const row = await this.db().game.findUnique({
       where: { id },
-      select: { id: true, title: true, coverExt: true, coverRev: true, createdAt: true },
+      select: gameSelect,
+    });
+    return row ? toStored(row) : null;
+  }
+
+  async getByKey(key: string): Promise<StoredGame | null> {
+    if (ID_RE.test(key)) {
+      return this.get(key);
+    }
+    if (!SLUG_RE.test(key)) {
+      return null;
+    }
+    const row = await this.db().game.findUnique({
+      where: { slug: key },
+      select: gameSelect,
     });
     return row ? toStored(row) : null;
   }
@@ -192,11 +229,15 @@ export class GameStore {
     return readRomFile(this.dataDir, id);
   }
 
-  async create(input: { title: string; cover: Buffer; coverMime: string; rom: Buffer }): Promise<StoredGame> {
-    const title = input.title.trim();
-    if (!title || title.length > 80) {
-      throw new GameStoreError('title is required (max 80)', 400);
-    }
+  async create(input: {
+    titleZh: string;
+    titleEn: string;
+    cover: Buffer;
+    coverMime: string;
+    rom: Buffer;
+  }): Promise<StoredGame> {
+    const names = this.normalizeNames(input.titleZh, input.titleEn);
+    const slug = await this.allocateSlug(names.titleEn, null);
     const coverExt = detectCoverExt(input.coverMime, input.cover);
     if (!coverExt) {
       throw new GameStoreError('cover must be jpg, png, webp, or gif', 400);
@@ -212,13 +253,19 @@ export class GameStore {
       await this.db().game.create({
         data: {
           id,
-          title,
+          title: names.title,
+          titleZh: names.titleZh,
+          titleEn: names.titleEn,
+          slug,
           coverExt,
           coverRev: 1,
         },
       });
     } catch (error) {
       await removeGameMedia(this.dataDir, id);
+      if (isUniqueError(error)) {
+        throw new GameStoreError('English name is already used', 400);
+      }
       throw error;
     }
     const created = await this.get(id);
@@ -255,6 +302,36 @@ export class GameStore {
       where: { id },
       data: { cover: null, coverExt, coverRev: { increment: 1 } },
     });
+    const updated = await this.get(id);
+    if (!updated) {
+      throw new GameStoreError('failed to save game', 500);
+    }
+    return updated;
+  }
+
+  async updateNames(id: string, titleZh: string, titleEn: string): Promise<StoredGame> {
+    const game = await this.get(id);
+    if (!game) {
+      throw new GameStoreError('not found', 404);
+    }
+    const names = this.normalizeNames(titleZh, titleEn);
+    const slug = await this.allocateSlug(names.titleEn, id);
+    try {
+      await this.db().game.update({
+        where: { id },
+        data: {
+          title: names.title,
+          titleZh: names.titleZh,
+          titleEn: names.titleEn,
+          slug,
+        },
+      });
+    } catch (error) {
+      if (isUniqueError(error)) {
+        throw new GameStoreError('English name is already used', 400);
+      }
+      throw error;
+    }
     const updated = await this.get(id);
     if (!updated) {
       throw new GameStoreError('failed to save game', 500);
@@ -394,11 +471,7 @@ export class GameStore {
       this.db().game.findMany({
         orderBy: { createdAt: 'desc' },
         select: {
-          id: true,
-          title: true,
-          coverExt: true,
-          coverRev: true,
-          createdAt: true,
+          ...gameSelect,
           lastPlayedAt: true,
         },
       }),
@@ -536,6 +609,65 @@ export class GameStore {
       data: { id, lastSeen: new Date() },
     });
     return id;
+  }
+
+  private normalizeNames(titleZh: string, titleEn: string): { title: string; titleZh: string; titleEn: string } {
+    const zh = titleZh.trim();
+    const en = titleEn.trim();
+    if (!zh || zh.length > 80) {
+      throw new GameStoreError('Chinese name is required (max 80)', 400);
+    }
+    if (!en || en.length > 80) {
+      throw new GameStoreError('English name is required (max 80)', 400);
+    }
+    if (!slugifyEnglishName(en)) {
+      throw new GameStoreError('English name must contain a letter or number', 400);
+    }
+    return { title: zh, titleZh: zh, titleEn: en };
+  }
+
+  private async allocateSlug(titleEn: string, exceptId: string | null): Promise<string> {
+    const slug = slugifyEnglishName(titleEn);
+    if (!slug) {
+      throw new GameStoreError('English name must contain a letter or number', 400);
+    }
+    const existing = await this.db().game.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (existing && existing.id !== exceptId) {
+      throw new GameStoreError('English name is already used', 400);
+    }
+    return slug;
+  }
+
+  /** 只补还没有中英文名的旧记录。已填写的名称保持不动。 */
+  private async backfillNames(): Promise<void> {
+    const rows = await this.db().game.findMany({
+      select: { id: true, title: true, titleZh: true, titleEn: true, slug: true, sourceName: true },
+    });
+    const taken = new Set(rows.flatMap((row) => (row.slug ? [row.slug] : [])));
+    for (const row of rows) {
+      if (row.titleZh || row.titleEn) {
+        continue;
+      }
+      const names = resolveStoredNames({ title: row.title, sourceName: row.sourceName });
+      let slug = names.slug;
+      if (slug && taken.has(slug)) {
+        slug = null;
+      } else if (slug) {
+        taken.add(slug);
+      }
+      await this.db().game.update({
+        where: { id: row.id },
+        data: {
+          title: names.title,
+          titleZh: names.titleZh,
+          titleEn: names.titleEn,
+          slug,
+        },
+      });
+    }
   }
 
   private assertId(id: string): void {

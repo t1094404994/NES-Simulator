@@ -1,8 +1,11 @@
+import { gamePublicPath, gameTitle } from '@nes/shared';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { fetchGame } from '@/lib/games';
 import { messagesFor, resolveLocale } from '@/lib/i18n';
 import { pageMeta } from '@/lib/seo';
+
+export const revalidate = 300;
 
 type PlayLayoutProps = {
   children: ReactNode;
@@ -13,31 +16,31 @@ export async function generateMetadata({ params }: PlayLayoutProps): Promise<Met
   const { lang, id } = await params;
   const locale = resolveLocale(lang);
   const messages = messagesFor(locale);
-  const path = `/play/${id}`;
   try {
     const game = await fetchGame(id);
     if (!game) {
       return pageMeta({
         title: messages.gameNotFoundTitle,
         description: messages.gameNotFoundDescription,
-        path,
+        path: `/play/${id}`,
         locale,
         index: false,
       });
     }
+    const name = gameTitle(game, locale);
     return pageMeta({
-      title: game.title,
-      description: messages.playDescription(game.title),
-      path,
+      title: name,
+      description: messages.playDescription(name),
+      path: gamePublicPath(game),
       locale,
       image: game.coverUrl,
-      imageAlt: game.title,
+      imageAlt: name,
     });
   } catch {
     return pageMeta({
       title: messages.gameFallbackTitle,
       description: messages.playGeneric,
-      path,
+      path: `/play/${id}`,
       locale,
     });
   }

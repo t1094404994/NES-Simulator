@@ -3,6 +3,7 @@ import { localePath, ogLocale, type Locale } from '@/lib/i18n';
 
 export const SITE_NAME = 'NES Simulator';
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.nes-simulator.com';
+export const DEFAULT_SHARE_IMAGE = '/og.png';
 
 export function absoluteUrl(locale: Locale, path: string): string {
   const localized = localePath(locale, path);
@@ -31,8 +32,11 @@ export function pageMeta(input: {
 }): Metadata {
   const index = input.index !== false;
   const fullTitle = input.title === SITE_NAME ? SITE_NAME : `${input.title} · ${SITE_NAME}`;
-  const image = input.image ?? '/icon.svg';
+  const image = input.image ?? DEFAULT_SHARE_IMAGE;
   const imageAlt = input.imageAlt ?? input.title;
+  const shareImage = image === DEFAULT_SHARE_IMAGE
+    ? { url: image, alt: imageAlt, width: 1200, height: 630, type: 'image/png' as const }
+    : { url: image, alt: imageAlt };
   const canonical = localePath(input.locale, input.path);
   return {
     title: input.title === SITE_NAME ? { absolute: SITE_NAME } : input.title,
@@ -52,10 +56,10 @@ export function pageMeta(input: {
       title: fullTitle,
       description: input.description,
       url: canonical,
-      images: [{ url: image, alt: imageAlt }],
+      images: [shareImage],
     },
     twitter: {
-      card: input.image ? 'summary_large_image' : 'summary',
+      card: 'summary_large_image',
       title: fullTitle,
       description: input.description,
       images: [image],

@@ -13,6 +13,18 @@ function messageFor(status: number, message: string, login: boolean): string {
   if (status === 413) {
     return '文件过大，请小于 8MB';
   }
+  if (message.includes('already used')) {
+    return '这个英文名已经被使用';
+  }
+  if (message.includes('letter or number')) {
+    return '英文名需要包含字母或数字';
+  }
+  if (message.includes('English name')) {
+    return '英文名必填，且不超过 80 个字';
+  }
+  if (message.includes('Chinese name')) {
+    return '中文名必填，且不超过 80 个字';
+  }
   if (message.includes('title')) {
     return '标题必填，且不超过 80 个字';
   }
@@ -88,12 +100,24 @@ export async function listGames(): Promise<GameItem[]> {
   return response.json() as Promise<GameItem[]>;
 }
 
-export async function createGame(input: { title: string; rom: File; cover: File }): Promise<void> {
+export async function createGame(input: { titleZh: string; titleEn: string; rom: File; cover: File }): Promise<void> {
   const body = new FormData();
-  body.set('title', input.title);
+  body.set('titleZh', input.titleZh);
+  body.set('titleEn', input.titleEn);
   body.set('rom', input.rom);
   body.set('cover', input.cover);
   const response = await request(API.adminGames, { method: 'POST', body });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+}
+
+export async function updateNames(id: string, input: { titleZh: string; titleEn: string }): Promise<void> {
+  const response = await request(API.adminGame(id), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
   if (!response.ok) {
     throw new Error(await readError(response));
   }

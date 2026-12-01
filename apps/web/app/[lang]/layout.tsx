@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
 import { htmlLang, isLocale, messagesFor, ogLocale, resolveLocale } from '@/lib/i18n';
-import { languageAlternates, SITE_NAME, SITE_URL } from '@/lib/seo';
+import { DEFAULT_SHARE_IMAGE, languageAlternates, SITE_NAME, SITE_URL } from '@/lib/seo';
 import { TrackVisit } from '@/components/TrackVisit';
 import { Providers } from '../providers';
 import '../globals.css';
@@ -13,10 +13,6 @@ type LangLayoutProps = {
   children: ReactNode;
   params: Promise<{ lang: string }>;
 };
-
-export function generateStaticParams() {
-  return [{ lang: 'zh' }, { lang: 'en' }];
-}
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -56,13 +52,13 @@ export async function generateMetadata({ params }: LangLayoutProps): Promise<Met
       title: messages.homeTitle,
       description: messages.siteDescription,
       url: locale === 'en' ? '/en' : '/',
-      images: [{ url: '/icon.svg', alt: SITE_NAME }],
+      images: [{ url: DEFAULT_SHARE_IMAGE, alt: SITE_NAME, width: 1200, height: 630, type: 'image/png' }],
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       title: messages.homeTitle,
       description: messages.siteDescription,
-      images: ['/icon.svg'],
+      images: [DEFAULT_SHARE_IMAGE],
     },
   };
 }

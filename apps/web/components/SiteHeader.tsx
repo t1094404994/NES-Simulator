@@ -13,8 +13,8 @@ const logoStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center',
 function Logo() {
   return (
     <>
-      <img src="/icon.svg" alt="" width={28} height={28} />
-      NES
+      <img src="/icon.svg" alt="NES Simulator" width={28} height={28} />
+      NES Simulator
     </>
   );
 }

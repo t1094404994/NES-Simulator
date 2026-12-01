@@ -156,7 +156,7 @@ app.get('/api/games', async (request, reply) => {
 });
 
 app.get<{ Params: { id: string } }>('/api/games/:id', async (request) => {
-  const game = await store.get(request.params.id);
+  const game = await store.getByKey(request.params.id);
   if (!game) {
     throw new GameStoreError('not found', 404);
   }
@@ -256,7 +256,8 @@ app.get('/api/admin/stats', async (request) => {
 app.post('/api/admin/games', async (request, reply) => {
   await requireAdmin(request);
 
-  let title = '';
+  let titleZh = '';
+  let titleEn = '';
   let cover: { data: Buffer; mime: string } | null = null;
   let rom: Buffer | null = null;
 
@@ -269,17 +270,29 @@ app.post('/api/admin/games', async (request, reply) => {
       } else if (part.fieldname === 'rom') {
         rom = data;
       }
-    } else if (part.fieldname === 'title') {
-      title = String(part.value || '');
+    } else if (part.fieldname === 'titleZh') {
+      titleZh = String(part.value || '');
+    } else if (part.fieldname === 'titleEn') {
+      titleEn = String(part.value || '');
     }
   }
 
   if (!cover || !rom) {
     throw new GameStoreError('cover and rom are required', 400);
   }
-  const game = await store.create({ title, cover: cover.data, coverMime: cover.mime, rom });
+  const game = await store.create({ titleZh, titleEn, cover: cover.data, coverMime: cover.mime, rom });
   await revalidateGames();
   return reply.code(201).send(game);
+});
+
+app.put<{ Params: { id: string } }>('/api/admin/games/:id', async (request) => {
+  await requireAdmin(request);
+  const body = readObject(request.body);
+  const titleZh = typeof body.titleZh === 'string' ? body.titleZh : '';
+  const titleEn = typeof body.titleEn === 'string' ? body.titleEn : '';
+  const game = await store.updateNames(request.params.id, titleZh, titleEn);
+  await revalidateGames();
+  return game;
 });
 
 app.put<{ Params: { id: string } }>('/api/admin/games/:id/cover', async (request) => {

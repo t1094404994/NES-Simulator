@@ -1,5 +1,6 @@
 'use client';
 
+import { gameTitle } from '@nes/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Emulator } from '@/components/Emulator';
@@ -22,28 +23,25 @@ function loadMessage(err: unknown): string {
 
 export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
   const params = useParams<{ id: string }>();
+  const routeKey = params.id;
   const router = useRouter();
   const { locale } = useI18n();
-  const id = params.id;
   const [rom, setRom] = useState<ArrayBuffer | null>(null);
-  const [title, setTitle] = useState(initialGame?.title ?? '');
+  const [title, setTitle] = useState(initialGame ? gameTitle(initialGame, locale) : '');
   const [coverUrl, setCoverUrl] = useState<string | null>(initialGame?.coverUrl ? coverSrc(initialGame.coverUrl) : null);
   const trackedPlay = useRef('');
 
   useEffect(() => {
-    if (initialGame && initialGame.id === id) {
-      rememberGame(initialGame);
-      setTitle(initialGame.title);
-      if (initialGame.coverUrl) {
-        setCoverUrl(coverSrc(initialGame.coverUrl));
+    let cancel = false;
+    const knownGame = initialGame ?? peekGame(routeKey);
+    if (knownGame) {
+      rememberGame(knownGame);
+      setTitle(gameTitle(knownGame, locale));
+      if (knownGame.coverUrl) {
+        setCoverUrl(coverSrc(knownGame.coverUrl));
       }
     }
-    let cancel = false;
-    const known = peekGame(id);
-    if (known?.title) {
-      setTitle(known.title);
-    }
-    const cached = peekRom(id);
+    const cached = knownGame ? peekRom(knownGame.id) : null;
     if (cached) {
       const problem = readRomError(cached);
       if (problem) {
@@ -55,28 +53,27 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
       setRom(null);
     }
     (async () => {
-      const [game, buffer] = await Promise.all([
-        fetch(api.game(id)).then(async (response) => {
-          if (!response.ok) {
-            throw new Error('GAME_NOT_FOUND');
-          }
-          return response.json() as Promise<GameItem>;
-        }),
-        loadRom(id),
-      ]);
+      const game = initialGame ?? await fetch(api.game(routeKey)).then(async (response) => {
+        if (!response.ok) {
+          throw new Error('GAME_NOT_FOUND');
+        }
+        return response.json() as Promise<GameItem>;
+      });
+      const buffer = peekRom(game.id) ?? await loadRom(game.id);
       const problem = readRomError(buffer);
       if (problem) {
         throw new Error(problem);
       }
       if (!cancel) {
-        setTitle(game.title);
+        rememberGame(game);
+        setTitle(gameTitle(game, locale));
         if (game.coverUrl) {
           setCoverUrl(coverSrc(game.coverUrl));
         }
         setRom(buffer);
-        if (trackedPlay.current !== id) {
-          trackedPlay.current = id;
-          void trackEvent(api.trackPlay(), { gameId: id }).catch(() => {});
+        if (trackedPlay.current !== game.id) {
+          trackedPlay.current = game.id;
+          void trackEvent(api.trackPlay(), { gameId: game.id }).catch(() => {});
         }
       }
     })().catch((err: unknown) => {
@@ -87,7 +84,7 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
     return () => {
       cancel = true;
     };
-  }, [id, initialGame, locale, router]);
+  }, [routeKey, initialGame, locale, router]);
 
   if (!rom) {
     return <PlayShell title={title} coverUrl={coverUrl} />;

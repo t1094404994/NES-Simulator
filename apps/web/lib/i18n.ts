@@ -5,6 +5,7 @@ export const defaultLocale: Locale = 'zh';
 export type Messages = {
   siteDescription: string;
   homeTitle: string;
+  homeLead: string;
   keywords: string[];
   gameList: string;
   gameListName: string;
@@ -62,6 +63,7 @@ export type Messages = {
 const zh: Messages = {
   siteDescription: '免费在线 NES / FC 红白机模拟器。在浏览器里打开游戏库直接游玩，也可以选择本地 ROM，无需安装。',
   homeTitle: 'NES Simulator：在线红白机模拟器',
+  homeLead: '在浏览器里直接游玩 FC / NES 游戏，支持键盘和手柄。也可以打开本地 ROM，文件不会上传。手机和电脑都能玩。',
   keywords: ['NES', 'FC', '红白机', '模拟器', '在线游戏'],
   gameList: '游戏列表',
   gameListName: 'NES Simulator 游戏列表',
@@ -119,6 +121,7 @@ const zh: Messages = {
 const en: Messages = {
   siteDescription: 'Free online NES / Famicom emulator. Play the game library in your browser, or open a local ROM. No install.',
   homeTitle: 'NES Simulator: Online NES Emulator',
+  homeLead: 'Play NES games in your browser with a keyboard or gamepad. You can also open a local ROM; the file stays on your device. It works on phones and computers.',
   keywords: ['NES', 'Famicom', 'emulator', 'online', 'ROM'],
   gameList: 'Games',
   gameListName: 'NES Simulator games',

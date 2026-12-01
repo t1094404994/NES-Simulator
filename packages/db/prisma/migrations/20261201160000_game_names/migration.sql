@@ -1,0 +1,8 @@
+ALTER TABLE "Game" ADD COLUMN "titleZh" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Game" ADD COLUMN "titleEn" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Game" ADD COLUMN "slug" TEXT;
+ALTER TABLE "Game" ADD COLUMN "updatedAt" DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00';
+
+UPDATE "Game" SET "updatedAt" = "createdAt";
+
+CREATE UNIQUE INDEX "Game_slug_key" ON "Game"("slug");

@@ -1,8 +1,12 @@
 export interface GameItem {
   id: string;
   title: string;
+  titleZh: string;
+  titleEn: string;
+  slug: string | null;
   coverUrl: string;
   createdAt: number;
+  updatedAt: number;
 }
 
 export interface AdminUser {
@@ -58,7 +62,11 @@ export function coverSrc(base: string, coverUrl: string): string {
 export function toGameItem(game: {
   id: string;
   title: string;
+  titleZh?: string;
+  titleEn?: string;
+  slug?: string | null;
   createdAt: number;
+  updatedAt?: number;
   coverExt?: string | null;
   coverRev?: number;
 }): GameItem {
@@ -66,7 +74,38 @@ export function toGameItem(game: {
   return {
     id: game.id,
     title: game.title,
+    titleZh: game.titleZh ?? '',
+    titleEn: game.titleEn ?? '',
+    slug: game.slug ?? null,
     coverUrl: game.coverExt ? `/covers/${game.id}.${game.coverExt}?v=${rev}` : API.cover(game.id),
     createdAt: game.createdAt,
+    updatedAt: game.updatedAt ?? game.createdAt,
   };
+}
+
+/** 小写，去掉撇号，其余非字母数字收成连字符。 */
+export function slugifyEnglishName(name: string): string {
+  return name
+    .replace(/['’‘]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, '');
+}
+
+export function gameTitle(
+  game: { title: string; titleZh?: string; titleEn?: string },
+  locale: 'zh' | 'en',
+): string {
+  const zh = game.titleZh ?? '';
+  const en = game.titleEn ?? '';
+  if (locale === 'en') {
+    return en || zh || game.title;
+  }
+  return zh || en || game.title;
+}
+
+export function gamePublicPath(game: { id: string; slug?: string | null }): string {
+  return `/play/${game.slug || game.id}`;
 }

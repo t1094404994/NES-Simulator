@@ -22,8 +22,8 @@ import {
   Typography,
 } from '@mui/material';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import type { GameItem } from '@nes/shared';
-import { createGame, formatDateTime, listGames, removeGame, updateCover } from '../api';
+import { slugifyEnglishName, type GameItem } from '@nes/shared';
+import { createGame, formatDateTime, listGames, removeGame, updateCover, updateNames } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
 
 export function GamesPage() {
@@ -33,6 +33,7 @@ export function GamesPage() {
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [coverGame, setCoverGame] = useState<GameItem | null>(null);
+  const [nameGame, setNameGame] = useState<GameItem | null>(null);
   const [deleteGame, setDeleteGame] = useState<GameItem | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -42,7 +43,10 @@ export function GamesPage() {
     if (!keyword) {
       return games;
     }
-    return games.filter((game) => game.title.toLowerCase().includes(keyword));
+    return games.filter((game) => {
+      const haystack = `${game.titleZh} ${game.titleEn} ${game.slug ?? ''} ${game.title}`.toLowerCase();
+      return haystack.includes(keyword);
+    });
   }, [games, query]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const safePage = Math.min(page, pageCount - 1);
@@ -82,7 +86,7 @@ export function GamesPage() {
         <Box>
           <Typography variant="h5">游戏管理</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            新增、删除游戏，或更换封面。
+            新增、改名、更换封面，或删除游戏。英文名会变成公开地址。
           </Typography>
         </Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', sm: 'auto' } }}>
@@ -122,7 +126,9 @@ export function GamesPage() {
             <TableHead>
               <TableRow>
                 <TableCell>封面</TableCell>
-                <TableCell>标题</TableCell>
+                <TableCell>中文名</TableCell>
+                <TableCell>英文名</TableCell>
+                <TableCell>地址</TableCell>
                 <TableCell>创建时间</TableCell>
                 <TableCell align="right">操作</TableCell>
               </TableRow>
@@ -130,7 +136,7 @@ export function GamesPage() {
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4}>
+                  <TableCell colSpan={6}>
                     <Typography color="text.secondary">
                       {games.length === 0 ? '还没有游戏。' : '没有匹配的游戏。'}
                     </Typography>
@@ -146,9 +152,18 @@ export function GamesPage() {
                       sx={{ width: 72, height: 54, objectFit: 'cover', borderRadius: 1, bgcolor: 'action.hover', display: 'block' }}
                     />
                   </TableCell>
-                  <TableCell>{game.title}</TableCell>
+                  <TableCell>{game.titleZh || game.title}</TableCell>
+                  <TableCell>
+                    {game.titleEn ? game.titleEn : <Typography variant="body2" color="warning.main">缺少英文名</Typography>}
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+                      {`/play/${game.slug || game.id}`}
+                    </Typography>
+                  </TableCell>
                   <TableCell>{formatDateTime(game.createdAt)}</TableCell>
                   <TableCell align="right">
+                    <Button size="small" onClick={() => setNameGame(game)}>编辑名称</Button>
                     <Button size="small" onClick={() => setCoverGame(game)}>更换封面</Button>
                     <Button size="small" color="error" onClick={() => setDeleteGame(game)}>删除</Button>
                   </TableCell>
@@ -178,6 +193,17 @@ export function GamesPage() {
           onCreated={() => {
             setCreateOpen(false);
             setNotice('已新增游戏');
+            void load();
+          }}
+        />
+      ) : null}
+      {nameGame ? (
+        <NameDialog
+          game={nameGame}
+          onClose={() => setNameGame(null)}
+          onSaved={() => {
+            setNameGame(null);
+            setNotice('已更新名称');
             void load();
           }}
         />
@@ -243,8 +269,24 @@ function FileField({
   );
 }
 
+function nameError(titleZh: string, titleEn: string): string {
+  const zh = titleZh.trim();
+  const en = titleEn.trim();
+  if (!zh || zh.length > 80) {
+    return '中文名必填，且不超过 80 个字';
+  }
+  if (!en || en.length > 80) {
+    return '英文名必填，且不超过 80 个字';
+  }
+  if (!slugifyEnglishName(en)) {
+    return '英文名需要包含字母或数字';
+  }
+  return '';
+}
+
 function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [title, setTitle] = useState('');
+  const [titleZh, setTitleZh] = useState('');
+  const [titleEn, setTitleEn] = useState('');
   const [rom, setRom] = useState<File | null>(null);
   const [cover, setCover] = useState<File | null>(null);
   const [error, setError] = useState('');
@@ -252,9 +294,9 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const name = title.trim();
-    if (!name || name.length > 80) {
-      setError('标题必填，且不超过 80 个字');
+    const invalid = nameError(titleZh, titleEn);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     if (!rom || !cover) {
@@ -264,7 +306,7 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
     setSaving(true);
     setError('');
     try {
-      await createGame({ title: name, rom, cover });
+      await createGame({ titleZh: titleZh.trim(), titleEn: titleEn.trim(), rom, cover });
       onCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : '操作失败');
@@ -280,15 +322,89 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error ? <Alert severity="error">{error}</Alert> : null}
             <TextField
-              label="标题"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              label="中文名"
+              value={titleZh}
+              onChange={(event) => setTitleZh(event.target.value)}
               required
               autoFocus
               fullWidth
             />
+            <TextField
+              label="英文名"
+              value={titleEn}
+              onChange={(event) => setTitleEn(event.target.value)}
+              required
+              fullWidth
+              helperText="公开地址使用英文名，例如 Super Mario Bros 3"
+            />
             <FileField label="选择 ROM" accept=".nes,application/octet-stream" file={rom} onChange={setRom} />
             <FileField label="选择封面" accept="image/jpeg,image/png,image/webp,image/gif" file={cover} onChange={setCover} />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} disabled={saving}>取消</Button>
+          <Button type="submit" variant="contained" disabled={saving}>{saving ? '保存中' : '保存'}</Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}
+
+function NameDialog({
+  game,
+  onClose,
+  onSaved,
+}: {
+  game: GameItem;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [titleZh, setTitleZh] = useState(game.titleZh);
+  const [titleEn, setTitleEn] = useState(game.titleEn);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const invalid = nameError(titleZh, titleEn);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await updateNames(game.id, { titleZh: titleZh.trim(), titleEn: titleEn.trim() });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '操作失败');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+      <Box component="form" onSubmit={(event) => void submit(event)}>
+        <DialogTitle>编辑名称</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {error ? <Alert severity="error">{error}</Alert> : null}
+            <TextField
+              label="中文名"
+              value={titleZh}
+              onChange={(event) => setTitleZh(event.target.value)}
+              required
+              autoFocus
+              fullWidth
+            />
+            <TextField
+              label="英文名"
+              value={titleEn}
+              onChange={(event) => setTitleEn(event.target.value)}
+              required
+              fullWidth
+              helperText="修改英文名会改变 /play/ 后面的地址。旧的英文地址不再保留。"
+            />
           </Stack>
         </DialogContent>
         <DialogActions>

@@ -31,6 +31,9 @@ function finish() {
 
 export function rememberGame(game: GameItem) {
   games.set(game.id, game);
+  if (game.slug) {
+    games.set(game.slug, game);
+  }
   lastId = game.id;
 }
 

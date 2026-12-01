@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../generated/prisma/client';
 import { readCoverFile, removeCoverFile, writeCoverFile, writeRomFile } from './media';
+import { resolveStoredNames } from './names';
 
 const TITLES: Record<string, string> = {
   'dq-cn': '勇者斗恶龙',
@@ -107,14 +108,20 @@ export async function seedSourceGames(prisma: PrismaClient, sourceDir: string, d
       updated += 1;
       continue;
     }
-    const title = titleFromFilename(filename).slice(0, 80);
+    const names = resolveStoredNames({
+      title: titleFromFilename(filename).slice(0, 80),
+      sourceName: filename,
+    });
     const id = randomUUID();
     await writeRomFile(dataDir, id, rom);
     await writeCoverFile(dataDir, id, 'png', cover);
     await prisma.game.create({
       data: {
         id,
-        title,
+        title: names.title,
+        titleZh: names.titleZh,
+        titleEn: names.titleEn,
+        slug: names.slug,
         coverExt: 'png',
         coverRev: 1,
         sourceName: filename,

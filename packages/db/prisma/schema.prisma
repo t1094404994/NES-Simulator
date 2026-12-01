@@ -10,12 +10,16 @@ datasource db {
 model Game {
   id           String       @id
   title        String
+  titleZh      String       @default("")
+  titleEn      String       @default("")
+  slug         String?      @unique
   cover        Bytes?
   coverExt     String?
   coverRev     Int          @default(0)
   rom          Bytes?
   sourceName   String?      @unique
   createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
   lastPlayedAt DateTime?
   plays        Play[]
   playDailies  PlayDaily[]

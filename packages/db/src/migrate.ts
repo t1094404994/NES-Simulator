@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { existsSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,12 +10,25 @@ import Database from 'better-sqlite3';
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const INIT_MIGRATION = '20261012061333_init';
+const NAMES_MIGRATION = '20261201160000_game_names';
 
 export async function migrateDatabase(databaseUrl: string, dataDir: string): Promise<void> {
   try {
     await deploy(databaseUrl, dataDir);
   } catch (error) {
-    if (!commandOutput(error).includes('P3005')) {
+    const output = commandOutput(error);
+    if (output.includes(NAMES_MIGRATION) && (output.includes('P3009') || output.includes('P3018'))) {
+      const file = sqliteFile(databaseUrl);
+      if (!file || !repairGameNames(file)) {
+        throw error;
+      }
+      if (prepareGameNamesHistory(file)) {
+        await resolveApplied(databaseUrl, dataDir, NAMES_MIGRATION);
+      }
+      await deploy(databaseUrl, dataDir);
+      return;
+    }
+    if (!output.includes('P3005')) {
       throw error;
     }
     const file = sqliteFile(databaseUrl);
@@ -39,6 +53,64 @@ async function deploy(databaseUrl: string, dataDir: string): Promise<void> {
 
 async function resolveApplied(databaseUrl: string, dataDir: string, migration: string): Promise<void> {
   await prisma(databaseUrl, dataDir, ['migrate', 'resolve', '--applied', migration]);
+}
+
+function repairGameNames(file: string): boolean {
+  const db = new Database(file);
+  try {
+    const columns = tableColumns(db, 'Game');
+    if (!columns.has('title')) {
+      return false;
+    }
+    if (!columns.has('titleZh')) {
+      db.exec(`ALTER TABLE "Game" ADD COLUMN "titleZh" TEXT NOT NULL DEFAULT ''`);
+    }
+    if (!columns.has('titleEn')) {
+      db.exec(`ALTER TABLE "Game" ADD COLUMN "titleEn" TEXT NOT NULL DEFAULT ''`);
+    }
+    if (!columns.has('slug')) {
+      db.exec(`ALTER TABLE "Game" ADD COLUMN "slug" TEXT`);
+    }
+    if (!columns.has('updatedAt')) {
+      db.exec(`ALTER TABLE "Game" ADD COLUMN "updatedAt" DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'`);
+      db.exec(`UPDATE "Game" SET "updatedAt" = "createdAt"`);
+    }
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS "Game_slug_key" ON "Game"("slug")`);
+    return true;
+  } finally {
+    db.close();
+  }
+}
+
+/** 删掉未完成的记录。已经成功的记录改成当前文件的校验和。返回值表示还需要标记为已应用。 */
+function prepareGameNamesHistory(file: string): boolean {
+  const checksum = createHash('sha256').update(readFileSync(gameNamesSqlPath())).digest('hex');
+  const db = new Database(file);
+  try {
+    db.prepare(`DELETE FROM _prisma_migrations WHERE migration_name = ? AND finished_at IS NULL`).run(NAMES_MIGRATION);
+    const applied = db.prepare(
+      `SELECT COUNT(*) AS count FROM _prisma_migrations WHERE migration_name = ? AND finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+    ).get(NAMES_MIGRATION) as { count: number };
+    if (applied.count > 0) {
+      db.prepare(
+        `UPDATE _prisma_migrations SET checksum = ? WHERE migration_name = ? AND finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+      ).run(checksum, NAMES_MIGRATION);
+      return false;
+    }
+    return true;
+  } finally {
+    db.close();
+  }
+}
+
+function gameNamesSqlPath(): string {
+  return path.join(findDbPackageRoot(), 'prisma', 'migrations', NAMES_MIGRATION, 'migration.sql');
+}
+
+function tableColumns(db: Database.Database, table: string): Set<string> {
+  return new Set(
+    (db.prepare(`PRAGMA table_info('${table}')`).all() as { name: string }[]).map((row) => row.name),
+  );
 }
 
 async function prisma(databaseUrl: string, dataDir: string, args: string[]): Promise<void> {

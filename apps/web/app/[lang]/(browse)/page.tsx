@@ -1,3 +1,4 @@
+import { gamePublicPath, gameTitle } from '@nes/shared';
 import { Button, Flex, Heading, Text } from '@radix-ui/themes';
 import Link from 'next/link';
 import { GameCard } from '@/components/GameCard';
@@ -6,10 +7,9 @@ import { WarmEmulator } from '@/components/WarmEmulator';
 import { API_BASE } from '@/lib/api';
 import { fetchGames } from '@/lib/games';
 import { htmlLang, localePath, messagesFor, resolveLocale } from '@/lib/i18n';
-import { absoluteUrl, SITE_NAME } from '@/lib/seo';
+import { absoluteUrl } from '@/lib/seo';
 
-// fetch 上的 revalidate 仍然会写入数据缓存。保留动态渲染，避免构建镜像时把连不上后台的空列表写进页面。
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 type HomePageProps = {
   params: Promise<{ lang: string }>;
@@ -37,18 +37,19 @@ export default async function HomePage({ params }: HomePageProps) {
           itemListElement: list.map((game, index) => ({
             '@type': 'ListItem',
             position: index + 1,
-            name: game.title,
-            url: absoluteUrl(locale, `/play/${game.id}`),
+            name: gameTitle(game, locale),
+            url: absoluteUrl(locale, gamePublicPath(game)),
           })),
         }}
       />
+      <Heading size="6" as="h1">{messages.homeTitle}</Heading>
+      <Text color="gray">{messages.homeLead}</Text>
       <Flex justify="between" align="center">
-        <Heading size="6" as="h1">{messages.gameList}</Heading>
+        <Heading size="4" as="h2">{messages.gameList}</Heading>
         <Button asChild>
           <Link href={localePath(locale, '/play/local')}>{messages.pickLocalRom}</Link>
         </Button>
       </Flex>
-      <Text color="gray">{messages.siteDescription}</Text>
       {games === null ? <Text color="red">{messages.gameListFailed(API_BASE)}</Text> : null}
       {games !== null && games.length === 0 ? <Text color="gray">{messages.noGames}</Text> : null}
       <div className="game-grid">

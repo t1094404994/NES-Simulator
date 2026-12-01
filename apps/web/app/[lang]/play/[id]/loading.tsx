@@ -1,7 +1,9 @@
 'use client';
 
+import { gameTitle } from '@nes/shared';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useI18n } from '@/app/providers';
 import { PlayShell } from '@/components/PlayShell';
 import { stripLocale } from '@/lib/i18n';
 import { coverSrc } from '@/lib/api';
@@ -18,6 +20,7 @@ function playId(pathname: string): string {
 export default function PlayLoading() {
   const pathname = usePathname();
   const id = playId(pathname);
+  const { locale } = useI18n();
   const [title, setTitle] = useState('');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
@@ -26,9 +29,9 @@ export default function PlayLoading() {
     if (!known) {
       return;
     }
-    setTitle(known.title);
+    setTitle(gameTitle(known, locale));
     setCoverUrl(coverSrc(known.coverUrl));
-  }, [id]);
+  }, [id, locale]);
 
   return <PlayShell title={title} coverUrl={coverUrl} />;
 }
