@@ -20,6 +20,18 @@ function languageLinks(path: string): Record<string, string> {
   };
 }
 
+function validDate(value: unknown): Date | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function gameModified(game: { updatedAt?: unknown; createdAt?: unknown }): Date | undefined {
+  return validDate(game.updatedAt) ?? validDate(game.createdAt);
+}
+
 function addPath(
   pages: MetadataRoute.Sitemap,
   path: string,
@@ -41,14 +53,17 @@ function addPath(
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages: MetadataRoute.Sitemap = [];
   const games = await fetchGames();
-  const newest = games?.reduce((max, game) => Math.max(max, game.updatedAt), 0) ?? 0;
+  const newest = games?.reduce((max, game) => {
+    const modified = gameModified(game)?.getTime() ?? 0;
+    return Math.max(max, modified);
+  }, 0) ?? 0;
   addPath(pages, '/', newest ? new Date(newest) : undefined, 'daily', 1);
   addPath(pages, '/play/local', undefined, 'monthly', 0.6);
   if (!games) {
     return pages;
   }
   for (const game of games) {
-    addPath(pages, gamePublicPath(game), new Date(game.updatedAt), 'weekly', 0.8);
+    addPath(pages, gamePublicPath(game), gameModified(game), 'weekly', 0.8);
   }
   return pages;
 }
