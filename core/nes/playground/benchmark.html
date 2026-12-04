@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NES core benchmark</title></head>
+<body>
+  <h1>NES core benchmark</h1>
+  <p>Select a local ROM. Both cores run 60 warm-up frames and 180 measured frames, five times each.
+    The median includes full-frame copying and audio callbacks, but not rendering or playback.</p>
+  <input id="rom" type="file" accept=".nes">
+  <button id="run" disabled>Run benchmark</button>
+  <pre id="result"></pre>
+  <script type="module" src="/benchmark.ts"></script>
+</body>
+</html>

@@ -5,6 +5,8 @@ import {
   Nes,
   NesAudioOut,
   NesButton,
+  WasmNes,
+  loadWasmModule,
   PLAYER1_KEY_MAP,
   PLAYER2_KEY_MAP,
   detectRenderers,
@@ -15,11 +17,13 @@ import {
   type NesPixelScale,
   type NesPresenter,
   type NesRendererKind,
+  type WasmModule,
 } from 'nes-simulator';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useI18n } from '@/app/providers';
 import { deleteBattery, readBattery, writeBattery } from '@/lib/batterySave';
+import { readCorePreference, writeCorePreference, type CoreKind } from '@/lib/corePreference';
 import { localePath, translateError } from '@/lib/i18n';
 import { LanguageSwitch } from './SiteHeader';
 import { Drawer, useDrawerContainer } from './Drawer';
@@ -74,21 +78,64 @@ function stageStyle(aspect: NesAspect): CSSProperties {
   } as CSSProperties;
 }
 
-export function Emulator({
-  rom,
-  title,
-  coverUrl,
-  onError,
-}: {
+type EmulatorProps = {
   rom: ArrayBuffer;
   title: string;
   coverUrl?: string | null;
   onError?: (message: string) => void;
-}) {
+};
+
+const CORE_LABEL: Record<CoreKind, string> = { js: 'JavaScript', wasm: 'WebAssembly' };
+
+export function Emulator(props: EmulatorProps) {
+  const { m } = useI18n();
+  const [core, setCore] = useState<'loading' | 'js' | WasmModule>('loading');
+  const [loadError, setLoadError] = useState('');
+  const onErrorRef = useRef(props.onError);
+  onErrorRef.current = props.onError;
+
+  useEffect(() => {
+    let cancelled = false;
+    let selected: CoreKind;
+    try {
+      selected = readCorePreference(window.localStorage, window.location.search);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Cannot read core setting';
+      if (onErrorRef.current) onErrorRef.current(message);
+      else setLoadError(message);
+      return;
+    }
+    if (selected === 'js') {
+      setCore('js');
+    } else {
+      void loadWasmModule('/nes/nes-core.mjs').then((module) => {
+        if (!cancelled) setCore(module);
+      }).catch((error: unknown) => {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'WASM initialization failed';
+        if (onErrorRef.current) onErrorRef.current(message);
+        else setLoadError(message);
+      });
+    }
+    return () => { cancelled = true; };
+  }, []);
+
+  if (loadError) return <Text color="red">{loadError}</Text>;
+  if (core === 'loading') return <Text>{m.loading}</Text>;
+  return <EmulatorPlayer {...props} wasmModule={core === 'js' ? null : core} />;
+}
+
+function EmulatorPlayer({
+  rom,
+  title,
+  coverUrl,
+  onError,
+  wasmModule,
+}: EmulatorProps & { wasmModule: WasmModule | null }) {
   const { locale, m } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const nesRef = useRef<Nes | null>(null);
+  const nesRef = useRef<Nes | WasmNes | null>(null);
   const screenRef = useRef<NesPresenter | null>(null);
   const audioRef = useRef<NesAudioOut | null>(null);
   const drawRef = useRef<(frame: NesFrame) => void>(() => {});
@@ -106,6 +153,9 @@ export function Emulator({
   const [debug, setDebug] = useState(false);
   const [battery, setBattery] = useState(false);
   const [stats, setStats] = useState({ presentFps: 0, simFps: 0 });
+  const activeCore: CoreKind = wasmModule ? 'wasm' : 'js';
+  const [selectedCore, setSelectedCore] = useState<CoreKind>(activeCore);
+  const [coreError, setCoreError] = useState(false);
   const debugRef = useRef(debug);
   const flushSaveRef = useRef<() => void>(() => {});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -139,7 +189,15 @@ export function Emulator({
 
   useEffect(() => {
     const audio = new NesAudioOut();
-    const nes = new Nes();
+    const nes = wasmModule ? new WasmNes(wasmModule) : new Nes();
+    if (nes instanceof WasmNes) {
+      nes.onError = (err) => {
+        audio.pause();
+        setPaused(true);
+        if (onErrorRef.current) onErrorRef.current(err.message);
+        else setError(err.message);
+      };
+    }
     nes.onFrame = (frame) => drawRef.current(frame);
     nes.onPresent = () => screenRef.current?.present();
     nes.onStats = (next) => {
@@ -203,8 +261,12 @@ export function Emulator({
         if (saved && nesRef.current === nes) {
           nes.importSave(saved);
         }
-      }).catch(() => {
-        // 读档失败时按无档继续
+      }).catch((err: unknown) => {
+        if (nes instanceof WasmNes && nesRef.current === nes) {
+          const message = err instanceof Error ? err.message : 'LOAD_FAILED';
+          if (onErrorRef.current) onErrorRef.current(message);
+          else setError(message);
+        }
       });
     }
     const onHide = () => flushSave();
@@ -249,7 +311,7 @@ export function Emulator({
       setStarted(false);
       setPaused(true);
     };
-  }, [rom]);
+  }, [rom, wasmModule]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -341,6 +403,20 @@ export function Emulator({
     audioRef.current?.setSpeed(multiplier);
   }
 
+  function applyCore(value: string) {
+    if (value !== 'js' && value !== 'wasm') {
+      setCoreError(true);
+      return;
+    }
+    try {
+      writeCorePreference(window.localStorage, window.history, window.location.href, value);
+      setSelectedCore(value);
+      setCoreError(false);
+    } catch {
+      setCoreError(true);
+    }
+  }
+
   function begin() {
     const audio = audioRef.current;
     const nes = nesRef.current;
@@ -419,6 +495,19 @@ export function Emulator({
         {battery ? (
           <Button variant="soft" color="gray" onClick={clearSave}>{m.clearSave}</Button>
         ) : null}
+        <Flex direction="column" gap="1">
+          <Text size="2" color="gray">{m.core}</Text>
+          <Select.Root value={selectedCore} onValueChange={applyCore}>
+            <Select.Trigger aria-label={m.core} style={{ width: '100%' }} />
+            <MenuSelect>
+              <Select.Item value="js">{CORE_LABEL.js}</Select.Item>
+              <Select.Item value="wasm">{CORE_LABEL.wasm}</Select.Item>
+            </MenuSelect>
+          </Select.Root>
+          <Text size="1" color="gray">{m.coreActive(CORE_LABEL[activeCore])}</Text>
+          <Text size="1" color={selectedCore === activeCore ? 'gray' : 'orange'}>{m.coreRestart}</Text>
+          {coreError ? <Text size="1" color="red">{m.coreSettingFailed}</Text> : null}
+        </Flex>
         <Flex direction="column" gap="1">
           <Text size="2" color="gray">{m.speed}</Text>
           <Select.Root value={speed} onValueChange={applySpeed}>

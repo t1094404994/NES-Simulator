@@ -1,5 +1,7 @@
 node_modules
 dist
+core/nes/native/build
+apps/web/public/nes/
 .next
 apps/server/data
 packages/db/generated

@@ -19,6 +19,10 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:wasm": "make -C native wasm",
+    "test:wasm": "tsx native/tests/wasm_test.ts",
+    "bench:wasm": "tsx native/tests/wasm_test.ts --benchmark",
+    "test:native": "sh native/tests/run.sh",
     "smoke:mappers": "tsx scripts/smoke-mappers.ts",
     "test:nesdev": "tsx scripts/run-nesdev.ts"
   },

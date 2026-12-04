@@ -9,6 +9,7 @@ export default defineConfig(({ command }) => {
   if (command === 'serve') {
     return {
       root: resolve(rootDir, 'playground'),
+      publicDir: resolve(rootDir, '../../apps/web/public'),
       resolve: {
         alias: {
           'nes-simulator': resolve(rootDir, 'src/index.ts'),

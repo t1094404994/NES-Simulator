@@ -43,6 +43,10 @@ export type Messages = {
   debugOn: string;
   debugOff: string;
   clearSave: string;
+  core: string;
+  coreActive: (core: string) => string;
+  coreRestart: string;
+  coreSettingFailed: string;
   speed: string;
   pixels: string;
   fit: string;
@@ -101,6 +105,10 @@ const zh: Messages = {
   debugOn: '调试：开',
   debugOff: '调试：关',
   clearSave: '清除存档',
+  core: '模拟核心',
+  coreActive: (core) => `当前运行：${core}`,
+  coreRestart: '切换后需重新打开游戏才能生效；本地 ROM 需要重新选择。',
+  coreSettingFailed: '无法保存核心设置，请检查浏览器存储权限。',
   speed: '倍速',
   pixels: '像素',
   fit: '适应',
@@ -159,6 +167,10 @@ const en: Messages = {
   debugOn: 'Debug: on',
   debugOff: 'Debug: off',
   clearSave: 'Clear save',
+  core: 'Core',
+  coreActive: (core) => `Currently running: ${core}`,
+  coreRestart: 'Reopen the game to apply changes. Local ROMs must be selected again.',
+  coreSettingFailed: 'Could not save the core setting. Check browser storage permissions.',
   speed: 'Speed',
   pixels: 'Pixels',
   fit: 'Fit',
