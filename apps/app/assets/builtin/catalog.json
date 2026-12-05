@@ -1,0 +1,170 @@
+[
+  {
+    "id": "Balloon Fight (JU)",
+    "title": "Balloon Fight (JU)",
+    "titleZh": "",
+    "titleEn": "Balloon Fight (JU)",
+    "romAsset": "assets/builtin/Balloon Fight (JU).nes",
+    "coverAsset": "assets/builtin/covers/Balloon Fight (JU).png"
+  },
+  {
+    "id": "Contra",
+    "title": "Contra",
+    "titleZh": "",
+    "titleEn": "Contra",
+    "romAsset": "assets/builtin/Contra.nes",
+    "coverAsset": "assets/builtin/covers/Contra.png"
+  },
+  {
+    "id": "Final Fantasy III (J) [!]",
+    "title": "Final Fantasy III (J) [!]",
+    "titleZh": "",
+    "titleEn": "Final Fantasy III (J) [!]",
+    "romAsset": "assets/builtin/Final Fantasy III (J) [!].nes",
+    "coverAsset": "assets/builtin/covers/Final Fantasy III (J) [!].png"
+  },
+  {
+    "id": "Geimos (J)",
+    "title": "Geimos (J)",
+    "titleZh": "",
+    "titleEn": "Geimos (J)",
+    "romAsset": "assets/builtin/Geimos (J).nes",
+    "coverAsset": "assets/builtin/covers/Geimos (J).png"
+  },
+  {
+    "id": "Jackal",
+    "title": "Jackal",
+    "titleZh": "",
+    "titleEn": "Jackal",
+    "romAsset": "assets/builtin/Jackal.nes",
+    "coverAsset": "assets/builtin/covers/Jackal.png"
+  },
+  {
+    "id": "MagicalMathematics(C.A.I)",
+    "title": "MagicalMathematics(C.A.I)",
+    "titleZh": "",
+    "titleEn": "MagicalMathematics(C.A.I)",
+    "romAsset": "assets/builtin/MagicalMathematics(C.A.I).nes",
+    "coverAsset": "assets/builtin/covers/MagicalMathematics(C.A.I).png"
+  },
+  {
+    "id": "Ninja Gaiden II - The Dark Sword of Chaos (USA)",
+    "title": "Ninja Gaiden II - The Dark Sword of Chaos (USA)",
+    "titleZh": "",
+    "titleEn": "Ninja Gaiden II - The Dark Sword of Chaos (USA)",
+    "romAsset": "assets/builtin/Ninja Gaiden II - The Dark Sword of Chaos (USA).nes",
+    "coverAsset": "assets/builtin/covers/Ninja Gaiden II - The Dark Sword of Chaos (USA).png"
+  },
+  {
+    "id": "Ninja Gaiden III - The Ancient Ship of Doom (USA)",
+    "title": "Ninja Gaiden III - The Ancient Ship of Doom (USA)",
+    "titleZh": "",
+    "titleEn": "Ninja Gaiden III - The Ancient Ship of Doom (USA)",
+    "romAsset": "assets/builtin/Ninja Gaiden III - The Ancient Ship of Doom (USA).nes",
+    "coverAsset": "assets/builtin/covers/Ninja Gaiden III - The Ancient Ship of Doom (USA).png"
+  },
+  {
+    "id": "Soccer (JU)",
+    "title": "Soccer (JU)",
+    "titleZh": "",
+    "titleEn": "Soccer (JU)",
+    "romAsset": "assets/builtin/Soccer (JU).nes",
+    "coverAsset": "assets/builtin/covers/Soccer (JU).png"
+  },
+  {
+    "id": "Super Mario Bros (J)",
+    "title": "Super Mario Bros (J)",
+    "titleZh": "",
+    "titleEn": "Super Mario Bros (J)",
+    "romAsset": "assets/builtin/Super Mario Bros (J).nes",
+    "coverAsset": "assets/builtin/covers/Super Mario Bros (J).png"
+  },
+  {
+    "id": "SuperMarioBros",
+    "title": "SuperMarioBros",
+    "titleZh": "",
+    "titleEn": "SuperMarioBros",
+    "romAsset": "assets/builtin/SuperMarioBros.nes",
+    "coverAsset": "assets/builtin/covers/SuperMarioBros.png"
+  },
+  {
+    "id": "castlevania-ii-simons-quest",
+    "title": "Castlevania II: Simon's Quest",
+    "titleZh": "",
+    "titleEn": "Castlevania II: Simon's Quest",
+    "romAsset": "assets/builtin/castlevania-ii-simons-quest.nes",
+    "coverAsset": "assets/builtin/covers/castlevania-ii-simons-quest.png"
+  },
+  {
+    "id": "double-dragon-ii-the-revenge",
+    "title": "Double Dragon II: The Revenge",
+    "titleZh": "",
+    "titleEn": "Double Dragon II: The Revenge",
+    "romAsset": "assets/builtin/double-dragon-ii-the-revenge.nes",
+    "coverAsset": "assets/builtin/covers/double-dragon-ii-the-revenge.png"
+  },
+  {
+    "id": "dq-cn",
+    "title": "勇者斗恶龙",
+    "titleZh": "勇者斗恶龙",
+    "titleEn": "Dragon Quest",
+    "romAsset": "assets/builtin/dq-cn.nes",
+    "coverAsset": "assets/builtin/covers/dq-cn.png"
+  },
+  {
+    "id": "ff3-cn",
+    "title": "最终幻想 III",
+    "titleZh": "最终幻想 III",
+    "titleEn": "Final Fantasy III",
+    "romAsset": "assets/builtin/ff3-cn.nes",
+    "coverAsset": "assets/builtin/covers/ff3-cn.png"
+  },
+  {
+    "id": "hudsons-adventure-island-cn",
+    "title": "冒险岛",
+    "titleZh": "冒险岛",
+    "titleEn": "Adventure Island",
+    "romAsset": "assets/builtin/hudsons-adventure-island-cn.nes",
+    "coverAsset": "assets/builtin/covers/hudsons-adventure-island-cn.png"
+  },
+  {
+    "id": "metal-gear",
+    "title": "Metal Gear",
+    "titleZh": "",
+    "titleEn": "Metal Gear",
+    "romAsset": "assets/builtin/metal-gear.nes",
+    "coverAsset": "assets/builtin/covers/metal-gear.png"
+  },
+  {
+    "id": "nekketsu-fighting-legend-cn",
+    "title": "热血格斗传说",
+    "titleZh": "热血格斗传说",
+    "titleEn": "Nekketsu Fighting Legend",
+    "romAsset": "assets/builtin/nekketsu-fighting-legend-cn.nes",
+    "coverAsset": "assets/builtin/covers/nekketsu-fighting-legend-cn.png"
+  },
+  {
+    "id": "ninja-gaiden",
+    "title": "Ninja Gaiden",
+    "titleZh": "",
+    "titleEn": "Ninja Gaiden",
+    "romAsset": "assets/builtin/ninja-gaiden.nes",
+    "coverAsset": "assets/builtin/covers/ninja-gaiden.png"
+  },
+  {
+    "id": "snow-bros",
+    "title": "Snow Bros",
+    "titleZh": "",
+    "titleEn": "Snow Bros",
+    "romAsset": "assets/builtin/snow-bros.nes",
+    "coverAsset": "assets/builtin/covers/snow-bros.png"
+  },
+  {
+    "id": "super-mario-bros-3",
+    "title": "Super Mario Bros 3",
+    "titleZh": "",
+    "titleEn": "Super Mario Bros 3",
+    "romAsset": "assets/builtin/super-mario-bros-3.nes",
+    "coverAsset": "assets/builtin/covers/super-mario-bros-3.png"
+  }
+]
