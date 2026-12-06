@@ -54,6 +54,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return GlassScaffold(
+      extendBody: false,
       backgroundColor: const Color(0xFF1A120E),
       appBar: GlassAppBar(
         title: const Text('登录'),
