@@ -15,9 +15,9 @@ export function absoluteUrl(locale: Locale, path: string): string {
 
 export function languageAlternates(path: string): Record<string, string> {
   return {
-    'zh-CN': localePath('zh', path),
-    en: localePath('en', path),
-    'x-default': localePath('zh', path),
+    'zh-CN': absoluteUrl('zh', path),
+    en: absoluteUrl('en', path),
+    'x-default': absoluteUrl('zh', path),
   };
 }
 
@@ -27,19 +27,21 @@ export function pageMeta(input: {
   path: string;
   locale: Locale;
   index?: boolean;
+  absoluteTitle?: boolean;
   image?: string;
   imageAlt?: string;
 }): Metadata {
   const index = input.index !== false;
-  const fullTitle = input.title === SITE_NAME ? SITE_NAME : `${input.title} · ${SITE_NAME}`;
+  const bareTitle = input.absoluteTitle || input.title === SITE_NAME;
+  const fullTitle = bareTitle ? input.title : `${input.title} · ${SITE_NAME}`;
   const image = input.image ?? DEFAULT_SHARE_IMAGE;
   const imageAlt = input.imageAlt ?? input.title;
   const shareImage = image === DEFAULT_SHARE_IMAGE
     ? { url: image, alt: imageAlt, width: 1200, height: 630, type: 'image/png' as const }
     : { url: image, alt: imageAlt };
-  const canonical = localePath(input.locale, input.path);
+  const canonical = absoluteUrl(input.locale, input.path);
   return {
-    title: input.title === SITE_NAME ? { absolute: SITE_NAME } : input.title,
+    title: bareTitle ? { absolute: input.title } : input.title,
     description: input.description,
     alternates: {
       canonical,

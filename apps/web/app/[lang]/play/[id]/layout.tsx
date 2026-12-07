@@ -1,8 +1,9 @@
-import { gamePublicPath, gameTitle } from '@nes/shared';
+import { gamePublicPath, gameTitle, type GameItem } from '@nes/shared';
 import type { Metadata } from 'next';
+import { notFound, permanentRedirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { fetchGame } from '@/lib/games';
-import { messagesFor, resolveLocale } from '@/lib/i18n';
+import { localePath, messagesFor, resolveLocale } from '@/lib/i18n';
 import { pageMeta } from '@/lib/seo';
 
 export const revalidate = 300;
@@ -16,36 +17,48 @@ export async function generateMetadata({ params }: PlayLayoutProps): Promise<Met
   const { lang, id } = await params;
   const locale = resolveLocale(lang);
   const messages = messagesFor(locale);
+  let game: GameItem | null;
   try {
-    const game = await fetchGame(id);
-    if (!game) {
-      return pageMeta({
-        title: messages.gameNotFoundTitle,
-        description: messages.gameNotFoundDescription,
-        path: `/play/${id}`,
-        locale,
-        index: false,
-      });
-    }
-    const name = gameTitle(game, locale);
-    return pageMeta({
-      title: name,
-      description: messages.playDescription(name),
-      path: gamePublicPath(game),
-      locale,
-      image: game.coverUrl,
-      imageAlt: name,
-    });
+    game = await fetchGame(id);
   } catch {
-    return pageMeta({
+    return {
       title: messages.gameFallbackTitle,
       description: messages.playGeneric,
-      path: `/play/${id}`,
-      locale,
-    });
+      robots: { index: false, follow: false },
+    };
   }
+  if (!game) {
+    return {
+      title: messages.pageNotFoundTitle,
+      description: messages.pageNotFoundDescription,
+      robots: { index: false, follow: false },
+    };
+  }
+  const name = gameTitle(game, locale);
+  return pageMeta({
+    title: name,
+    description: messages.playDescription(name),
+    path: gamePublicPath(game),
+    locale,
+    image: game.coverUrl,
+    imageAlt: name,
+  });
 }
 
-export default function PlayLayout({ children }: { children: ReactNode }) {
+export default async function PlayLayout({ children, params }: PlayLayoutProps) {
+  const { lang, id } = await params;
+  const locale = resolveLocale(lang);
+  let game: GameItem | null | undefined;
+  try {
+    game = await fetchGame(id);
+  } catch {
+    game = undefined;
+  }
+  if (game === null) {
+    notFound();
+  }
+  if (game?.slug && id !== game.slug) {
+    permanentRedirect(localePath(locale, gamePublicPath(game)));
+  }
   return children;
 }

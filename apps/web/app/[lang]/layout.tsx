@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
-import { htmlLang, isLocale, messagesFor, ogLocale, resolveLocale } from '@/lib/i18n';
-import { DEFAULT_SHARE_IMAGE, languageAlternates, SITE_NAME, SITE_URL } from '@/lib/seo';
+import { htmlLang, isLocale, messagesFor, resolveLocale } from '@/lib/i18n';
+import { SITE_NAME, SITE_URL } from '@/lib/seo';
 import { TrackVisit } from '@/components/TrackVisit';
 import { Providers } from '../providers';
 import '../globals.css';
@@ -40,26 +40,6 @@ export async function generateMetadata({ params }: LangLayoutProps): Promise<Met
       template: `%s · ${SITE_NAME}`,
     },
     description: messages.siteDescription,
-    alternates: {
-      canonical: locale === 'en' ? '/en' : '/',
-      languages: languageAlternates('/'),
-    },
-    openGraph: {
-      type: 'website',
-      locale: ogLocale(locale),
-      alternateLocale: locale === 'zh' ? ['en_US'] : ['zh_CN'],
-      siteName: SITE_NAME,
-      title: messages.homeTitle,
-      description: messages.siteDescription,
-      url: locale === 'en' ? '/en' : '/',
-      images: [{ url: DEFAULT_SHARE_IMAGE, alt: SITE_NAME, width: 1200, height: 630, type: 'image/png' }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: messages.homeTitle,
-      description: messages.siteDescription,
-      images: [DEFAULT_SHARE_IMAGE],
-    },
   };
 }
 

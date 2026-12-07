@@ -13,14 +13,14 @@ NES 模拟器。模拟器在 `core/nes`，网页和小程序在 `apps`，游戏�
 - `docker compose up --build` — 同时启动后台、网页、管理后台和 nginx。游戏数据在卷 `server-data`。只绑定 `http://127.0.0.1:3000`：页面在 `/`，接口在 `/api`，管理后台在 `/admin/`。
 - `docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build` — 正式环境。域名是 `https://www.nes-simulator.com`，对外只开 HTTP 和 HTTPS。nginx 把页面转到本机网页，把 `/api` 转到本机后台，把 `/admin/` 转到管理后台。别的机器上的服务也写在 `deploy/nginx/www.nes-simulator.com.conf` 里转发，不要另开端口。
 
-管理后台地址是 `/admin/`。主站不需要登录。默认管理员是 `txz@nes.com`，密码 `fsdahieWarD213.Ak`。只有管理员角色可以登录后台。账号不存在时，后台启动会写入这一次，已有账号不会改密码。
+管理后台地址是 `/admin/`。主站不需要登录。
 
 后台用 Prisma 和 SQLite，库文件在 `apps/server/data/games.db`（容器里是 `/data/games.db`）。启动时会把仓库 `source` 目录中的 `.nes` 写入数据库。已经导入过的 ROM 会保留，封面按 `source/covers` 里的同名图片更新，没有专属封面时用 `default.png`。
 
 ## Library
 
 ```ts
-import { Nes } from 'nes-simulator';
+import { Nes } from "nes-simulator";
 
 const nes = new Nes();
 nes.onFrame = (frame) => {
@@ -72,6 +72,7 @@ Mapper 69 尚未模拟 Sunsoft 5B 扩展音源。
 使用 `make -C core/nes/native` 构建静态库，需要 C++17 编译器。
 
 待办：
+
 - 扩大现有 Mapper 的真实 ROM、电池存档和完整音画测试覆盖，补全硬件行为。
 - 在更多浏览器和设备验证 WASM 性能。
 - 创建 Flutter 工程，通过 FFI 接入原生核心并验证音画同步。

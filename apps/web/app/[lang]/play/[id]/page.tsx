@@ -1,7 +1,8 @@
 import { gamePublicPath, gameTitle } from '@nes/shared';
-import { permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { JsonLd } from '@/components/JsonLd';
-import { coverSrc } from '@/lib/api';
+import { PlayAbout } from '@/components/PlayAbout';
+import { coverSrc, type GameItem } from '@/lib/api';
 import { fetchGame } from '@/lib/games';
 import { localePath, messagesFor, resolveLocale } from '@/lib/i18n';
 import { absoluteUrl } from '@/lib/seo';
@@ -17,17 +18,21 @@ export default async function PlayPage({ params }: PlayPageProps) {
   const { lang, id } = await params;
   const locale = resolveLocale(lang);
   const messages = messagesFor(locale);
-  let game = null;
+  let game: GameItem | null | undefined;
   try {
     game = await fetchGame(id);
   } catch {
-    game = null;
+    game = undefined;
+  }
+  if (game === null) {
+    notFound();
   }
   if (game?.slug && id !== game.slug) {
     permanentRedirect(localePath(locale, gamePublicPath(game)));
   }
   const name = game ? gameTitle(game, locale) : '';
   const description = game ? messages.playDescription(name) : messages.playGeneric;
+  const path = game ? gamePublicPath(game) : '';
 
   return (
     <>
@@ -38,7 +43,7 @@ export default async function PlayPage({ params }: PlayPageProps) {
             '@type': 'VideoGame',
             name,
             description,
-            url: absoluteUrl(locale, gamePublicPath(game)),
+            url: absoluteUrl(locale, path),
             image: coverSrc(game.coverUrl),
             applicationCategory: 'Game',
             operatingSystem: 'Web',
@@ -46,7 +51,8 @@ export default async function PlayPage({ params }: PlayPageProps) {
           }}
         />
       ) : null}
-      <PlayClient initialGame={game} />
+      <PlayClient initialGame={game ?? null} />
+      {game ? <PlayAbout name={name} locale={locale} path={path} /> : null}
     </>
   );
 }

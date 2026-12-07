@@ -1,5 +1,6 @@
 import { gamePublicPath, gameTitle } from '@nes/shared';
 import { Button, Flex, Heading, Text } from '@radix-ui/themes';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GameCard } from '@/components/GameCard';
 import { JsonLd } from '@/components/JsonLd';
@@ -7,13 +8,25 @@ import { WarmEmulator } from '@/components/WarmEmulator';
 import { API_BASE } from '@/lib/api';
 import { fetchGames } from '@/lib/games';
 import { htmlLang, localePath, messagesFor, resolveLocale } from '@/lib/i18n';
-import { absoluteUrl } from '@/lib/seo';
+import { absoluteUrl, pageMeta } from '@/lib/seo';
 
 export const revalidate = 300;
 
 type HomePageProps = {
   params: Promise<{ lang: string }>;
 };
+
+export async function generateMetadata({ params }: HomePageProps): Promise<Metadata> {
+  const locale = resolveLocale((await params).lang);
+  const messages = messagesFor(locale);
+  return pageMeta({
+    title: messages.homeTitle,
+    description: messages.siteDescription,
+    path: '/',
+    locale,
+    absoluteTitle: true,
+  });
+}
 
 export default async function HomePage({ params }: HomePageProps) {
   const locale = resolveLocale((await params).lang);

@@ -32,16 +32,48 @@ a {
 .emulator {
   --pad: clamp(42px, 11vmin, 72px);
   --pad-gap: clamp(4px, 1.2vmin, 8px);
-  position: fixed;
-  inset: 0;
-  z-index: 20;
+  position: relative;
   height: 100dvh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: #0c0c0c;
   touch-action: none;
   overscroll-behavior: none;
   user-select: none;
+}
+
+.play-about {
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 28px 20px 48px;
+  color: #f5efe6;
+  line-height: 1.6;
+}
+
+.play-about h2,
+.play-about h3 {
+  margin: 0 0 8px;
+}
+
+.play-about h3 {
+  margin-top: 20px;
+}
+
+.play-about p {
+  margin: 0 0 12px;
+}
+
+.play-about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.play-about-links a {
+  color: #fdba74;
+  text-decoration: underline;
 }
 
 .play-top {

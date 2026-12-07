@@ -1,11 +1,19 @@
 import { Button, Flex, Heading, Text } from '@radix-ui/themes';
 import '@radix-ui/themes/styles.css';
 import { Theme } from '@radix-ui/themes';
+import type { Metadata } from 'next';
 import './globals.css';
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default function RootNotFound() {
   return (
     <html lang="zh-CN">
+      <head>
+        <meta name="robots" content="noindex, nofollow" />
+      </head>
       <body>
         <Theme appearance="dark" accentColor="orange" grayColor="sand" radius="medium">
           <Flex className="page-shell error-page" direction="column" align="center" justify="center" gap="4">

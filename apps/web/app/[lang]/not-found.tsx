@@ -4,18 +4,15 @@ import { headers } from 'next/headers';
 import { HardLink } from '@/components/HardLink';
 import { SiteHeader } from '@/components/SiteHeader';
 import { localePath, messagesFor, resolveLocale } from '@/lib/i18n';
-import { pageMeta } from '@/lib/seo';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = resolveLocale((await headers()).get('x-locale') ?? undefined);
   const messages = messagesFor(locale);
-  return pageMeta({
+  return {
     title: messages.pageNotFoundTitle,
     description: messages.pageNotFoundDescription,
-    path: '/404',
-    locale,
-    index: false,
-  });
+    robots: { index: false, follow: false },
+  };
 }
 
 export default async function NotFound() {

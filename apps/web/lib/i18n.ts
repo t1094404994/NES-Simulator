@@ -13,6 +13,11 @@ export type Messages = {
   gameListFailed: (apiBase: string) => string;
   noGames: string;
   playDescription: (title: string) => string;
+  playAbout: (title: string) => string;
+  playControls: string;
+  gamepadHelp: string;
+  backToLibrary: string;
+  playOtherLanguage: string;
   playGeneric: string;
   gameNotFoundTitle: string;
   gameNotFoundDescription: string;
@@ -75,6 +80,11 @@ const zh: Messages = {
   gameListFailed: (apiBase) => `游戏列表加载失败。请先启动后台（默认 ${apiBase}）。`,
   noGames: '还没有游戏。可以直接选择本地 ROM。',
   playDescription: (title) => `在浏览器中游玩 ${title}，打开即玩，无需安装。`,
+  playAbout: (title) => `在浏览器里直接玩《${title}》。打开这个页面就能开始，不用安装。电脑可以用键盘或手柄，手机可以用屏幕按键，横屏和竖屏都能玩。`,
+  playControls: '操作说明',
+  gamepadHelp: '手柄接上后按标准红白机键位。手机上用屏幕方向键和 A / B。',
+  backToLibrary: '返回游戏库',
+  playOtherLanguage: 'English',
   playGeneric: '在浏览器中游玩这款 NES 游戏，打开即玩，无需安装。',
   gameNotFoundTitle: '找不到游戏',
   gameNotFoundDescription: '这个地址没有对应的 NES 游戏。',
@@ -137,6 +147,11 @@ const en: Messages = {
   gameListFailed: (apiBase) => `Couldn't load the game list. Start the server (default ${apiBase}).`,
   noGames: 'No games yet. You can open a local ROM.',
   playDescription: (title) => `Play ${title} in the browser. No install.`,
+  playAbout: (title) => `Play ${title} in your browser. Open this page and start, with no install. Use a keyboard or gamepad on a computer, or the on-screen buttons on a phone. It works in portrait and landscape.`,
+  playControls: 'Controls',
+  gamepadHelp: 'A connected gamepad uses the standard NES layout. On a phone, use the on-screen D-pad and A / B.',
+  backToLibrary: 'Back to the library',
+  playOtherLanguage: '中文版',
   playGeneric: 'Play this NES game in the browser. No install.',
   gameNotFoundTitle: 'Game not found',
   gameNotFoundDescription: 'This address does not match an NES game.',
