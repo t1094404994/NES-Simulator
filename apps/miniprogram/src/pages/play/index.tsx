@@ -305,7 +305,7 @@ export default function PlayPage() {
         <Text className="chip" onClick={togglePause}>{!started || paused ? '开始' : '暂停'}</Text>
         <Text className={debug ? 'chip on' : 'chip'} onClick={toggleDebug}>{debug ? '调试开' : '调试'}</Text>
         {battery ? <Text className="chip" onClick={clearSave}>清除存档</Text> : null}
-        {[1, 2, 3, 4].map((value) => (
+        {[1, 2, 3, 4, 8, 16].map((value) => (
           <Text key={value} className={speed === value ? 'chip on' : 'chip'} onClick={() => applySpeed(value)}>
             {value}x
           </Text>

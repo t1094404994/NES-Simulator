@@ -1,5 +1,5 @@
 import { NesButton } from './controller';
-import type { NesAudioFrame, NesFrame, NesPlayer, NesStats } from './nes';
+import { CATCHUP_BUDGET_MS, catchUpLimit, type NesAudioFrame, type NesFrame, type NesPlayer, type NesStats } from './nes';
 
 export interface WasmModule {
   HEAPU8: Uint8Array;
@@ -199,7 +199,10 @@ export class WasmNes {
         this.step();
         steps = 1;
       } else {
-        while (now > this.nextTime && steps < 10) {
+        const limit = catchUpLimit(this.speed);
+        const started = now;
+        while (now > this.nextTime && steps < limit) {
+          if (steps > 0 && performance.now() - started >= CATCHUP_BUDGET_MS) break;
           this.nextTime += 1000 / (60 * this.speed);
           this.step();
           steps += 1;

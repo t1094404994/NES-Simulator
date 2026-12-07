@@ -517,6 +517,8 @@ function EmulatorPlayer({
               <Select.Item value="2">2x</Select.Item>
               <Select.Item value="3">3x</Select.Item>
               <Select.Item value="4">4x</Select.Item>
+              <Select.Item value="8">8x</Select.Item>
+              <Select.Item value="16">16x</Select.Item>
             </MenuSelect>
           </Select.Root>
         </Flex>

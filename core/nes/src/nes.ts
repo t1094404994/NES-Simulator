@@ -74,6 +74,16 @@ export interface NesStats {
   simFps: number;
 }
 
+/** 追帧步数至少覆盖 16 倍；请求更高倍速时按倍速取整。 */
+export const CATCHUP_STEP_FLOOR = 16;
+/** 一轮刷新里模拟占用的上限，剩余时间留给绘制和输入。 */
+export const CATCHUP_BUDGET_MS = 14;
+
+export function catchUpLimit(speed: number): number {
+  const steps = Number.isFinite(speed) ? Math.ceil(speed) : 1;
+  return Math.max(CATCHUP_STEP_FLOOR, steps);
+}
+
 function nowMs(): number {
   if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
     return performance.now();
@@ -366,8 +376,12 @@ export class Nes {
       this.step();
       simSteps = 1;
     } else {
-      let maxStep = 10;
-      while (nowTime > this.nextLogicTime && maxStep--) {
+      const limit = catchUpLimit(this.speed);
+      const started = nowTime;
+      while (nowTime > this.nextLogicTime && simSteps < limit) {
+        if (simSteps > 0 && nowMs() - started >= CATCHUP_BUDGET_MS) {
+          break;
+        }
         this.nextLogicTime += 1000 / this.logicFPS;
         this.step();
         simSteps += 1;
