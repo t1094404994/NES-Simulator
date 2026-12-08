@@ -104,6 +104,35 @@ if (process.argv.includes('--benchmark')) {
  const overHalf = encoder.encode(pixels);
  if (!overHalf.keyframe || overHalf.tiles.length !== 0) throw new Error('Large delta did not become a keyframe');
  for (const [variant, module] of Object.entries(modules)) {
+  for (const name of [roms[0], roms[7], roms[15]]) {
+    const normal = new WasmNes(module);
+    const noVideo = new WasmNes(module);
+    const rom = readRom(name);
+    setup(normal, rom); setup(noVideo, rom);
+    let normalFrame = 0, noVideoFrame = 0, normalAudio = 0, noVideoAudio = 0;
+    normal.onFrame = (value) => { normalFrame = hash(value.rgba); };
+    noVideo.onFrame = (value) => { noVideoFrame = hash(value.rgba); };
+    normal.onAudio = (value) => { normalAudio = hash(new Uint32Array(value.samples.buffer, value.samples.byteOffset, value.samples.length)); };
+    noVideo.onAudio = (value) => { noVideoAudio = hash(new Uint32Array(value.samples.buffer, value.samples.byteOffset, value.samples.length)); };
+    for (let frame = 0; frame < 96; frame += 1) {
+      buttons(normal, frame); buttons(noVideo, frame);
+      const present = frame % 16 === 15 || frame % 37 === 0;
+      normal.step(); noVideo.step(present);
+      if (normalAudio !== noVideoAudio) throw new Error(`${variant} ${name}: no-video audio mismatch at frame ${frame}`);
+      if (present) {
+        normal.redraw(); noVideo.redraw();
+        if (normalFrame !== noVideoFrame) throw new Error(`${variant} ${name}: no-video frame mismatch at frame ${frame}`);
+      } else if (frame === 1) {
+        let rejected = false;
+        try { noVideo.redraw(); } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('without pixel output')) throw error;
+          rejected = true;
+        }
+        if (!rejected) throw new Error('A WASM frame without pixels was presented');
+      }
+    }
+    normal.dispose(); noVideo.dispose();
+  }
   for (const count of [1, 2, 16]) {
     const single = new WasmNes(module);
     const batched = new WasmNes(module);

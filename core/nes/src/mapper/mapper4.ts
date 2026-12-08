@@ -34,6 +34,8 @@ export class Mapper4 implements Mapper{
 
   private prgBankCount:number;
   private chrBankCount1k:number;
+  private prgOffsets=new Uint32Array(4);
+  private chrOffsets=new Uint32Array(8);
   /** 晶科泰 1MB MMC3：$5000 bit2 选择高 512KB；未写入前保持标准 MMC3 */
   private prgOuter:number;
   private useOuterBanking:boolean;
@@ -79,6 +81,8 @@ export class Mapper4 implements Mapper{
 
     this.prgBankCount=Math.max(2,this.cartridge.romNum*2);
     this.chrBankCount1k=hasVrom?Math.max(8,this.cartridge.vromNum*8):8;
+    this.updatePrgOffsets();
+    this.updateChrOffsets();
   }
 
   public bindIrq(tryIrq:()=>void,clearIrq?:()=>void):void{
@@ -121,6 +125,7 @@ export class Mapper4 implements Mapper{
     }
     this.useOuterBanking=true;
     this.prgOuter=(value&0x04)?0x40:0;
+    this.updatePrgOffsets();
   }
 
   private effectivePrgBank(bank:number):number{
@@ -141,20 +146,33 @@ export class Mapper4 implements Mapper{
     return this.prgFixedLast()-1;
   }
 
-  public cpuReadRpg(busAddress:number):number{
+  private updatePrgOffsets():void{
     const last=this.prgFixedLast();
     const secondLast=this.prgFixedSecondLast();
-    let bank:number;
-    if(busAddress<0xa000){
-      bank=this.prgMode===0?this.bankRegs[6]:secondLast;
-    }else if(busAddress<0xc000){
-      bank=this.bankRegs[7];
-    }else if(busAddress<0xe000){
-      bank=this.prgMode===0?secondLast:this.bankRegs[6];
-    }else{
-      bank=last;
+    const banks=[
+      this.prgMode===0?this.bankRegs[6]:secondLast,
+      this.bankRegs[7],
+      this.prgMode===0?secondLast:this.bankRegs[6],
+      last,
+    ];
+    for(let i=0;i<4;i++){
+      this.prgOffsets[i]=this.mapPrg8k(this.effectivePrgBank(banks[i]),0);
     }
-    return this.rpgUint8Array[this.mapPrg8k(this.effectivePrgBank(bank),busAddress)];
+  }
+
+  private updateChrOffsets():void{
+    for(let slot=0;slot<8;slot++){
+      const logical=this.chrMode===0?slot:(slot+4)&7;
+      const bank=logical<4
+        ?this.bankRegs[logical>>1]+(logical&1)
+        :this.bankRegs[logical-2];
+      this.chrOffsets[slot]=this.mapChr1k(bank,0);
+    }
+  }
+
+  public cpuReadRpg(busAddress:number):number{
+    const slot=busAddress<0xa000?0:busAddress<0xc000?1:busAddress<0xe000?2:3;
+    return this.rpgUint8Array[this.prgOffsets[slot]+(busAddress&0x1fff)];
   }
 
   public cpuWriteRpg(busAddress:number,value:number):void{
@@ -164,6 +182,8 @@ export class Mapper4 implements Mapper{
         this.bankSelect=value&7;
         this.prgMode=(value>>6)&1;
         this.chrMode=(value>>7)&1;
+        this.updatePrgOffsets();
+        this.updateChrOffsets();
       }else{
         let v=value;
         if(this.bankSelect===0||this.bankSelect===1){
@@ -172,6 +192,8 @@ export class Mapper4 implements Mapper{
         // PRG：原版 MMC3 仅 6bit（≤512KB）。汉化/1MB 卡（如 dq-cn/ff3-cn）需要更高位，
         // 最终由 mapPrg8k 按 prgBankCount 取模，这里不再强行 & 0x3f。
         this.bankRegs[this.bankSelect]=v;
+        if(this.bankSelect<6) this.updateChrOffsets();
+        else this.updatePrgOffsets();
       }
     }else if(busAddress<0xc000){
       if(even){
@@ -232,42 +254,6 @@ export class Mapper4 implements Mapper{
 
   private chrAddress(busAddress:number):number{
     const a=busAddress&0x1fff;
-    const map2k=(reg:number,offset:number)=>
-      this.mapChr1k(reg+((offset>>10)&1),offset);
-
-    if(this.chrMode===0){
-      if(a<0x800){
-        return map2k(this.bankRegs[0],a);
-      }
-      if(a<0x1000){
-        return map2k(this.bankRegs[1],a);
-      }
-      if(a<0x1400){
-        return this.mapChr1k(this.bankRegs[2],a);
-      }
-      if(a<0x1800){
-        return this.mapChr1k(this.bankRegs[3],a);
-      }
-      if(a<0x1c00){
-        return this.mapChr1k(this.bankRegs[4],a);
-      }
-      return this.mapChr1k(this.bankRegs[5],a);
-    }
-    if(a<0x400){
-      return this.mapChr1k(this.bankRegs[2],a);
-    }
-    if(a<0x800){
-      return this.mapChr1k(this.bankRegs[3],a);
-    }
-    if(a<0xc00){
-      return this.mapChr1k(this.bankRegs[4],a);
-    }
-    if(a<0x1000){
-      return this.mapChr1k(this.bankRegs[5],a);
-    }
-    if(a<0x1800){
-      return map2k(this.bankRegs[0],a);
-    }
-    return map2k(this.bankRegs[1],a);
+    return this.chrOffsets[a>>10]+(a&0x3ff);
   }
 }

@@ -59,6 +59,11 @@ nes_status nes_set_button(nes_handle* handle, int32_t player,
  */
 nes_status nes_step_frame(nes_handle* handle);
 /*
+ * Experimental: advances a frame and produces audio without writing pixels.
+ * nes_get_frame returns NES_NO_FRAME until a subsequent normal frame is stepped.
+ */
+nes_status nes_step_frame_no_video(nes_handle* handle);
+/*
  * Executes 1..16 frames without accepting input between frames. Audio receives
  * 735 samples per completed frame, in order. Capacity is measured in samples
  * and must cover all requested frames before execution starts. On execution

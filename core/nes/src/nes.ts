@@ -206,6 +206,7 @@ export class Nes {
   private frameEncoder = new FrameEncoder();
   private audioScratch = new Float32Array(Math.ceil(SAMPLE_PER_FRAME));
   private romLoaded = false;
+  private frameAvailable = true;
 
   constructor() {
     this.cpubus = new CpuBus();
@@ -264,6 +265,7 @@ export class Nes {
     if (this.disposed || !this.romLoaded) {
       return;
     }
+    if (!this.frameAvailable) throw new Error('Current frame was stepped without pixel output');
     this.emitFrame();
   }
 
@@ -298,6 +300,7 @@ export class Nes {
     this.controllerL.reset(true);
     this.controllerR.reset(false);
     this.romLoaded = true;
+    this.frameAvailable = true;
     this.frameEncoder.requestKeyframe();
     this.nextLogicTime = 0;
     return true;
@@ -349,8 +352,10 @@ export class Nes {
     controller.setButton(button, pressed);
   }
 
-  /** 跑一帧模拟，并抛出该帧音频。 */
-  step(): void {
+  /** 跑一帧模拟并输出音频；false 跳过像素输出，此时不可 redraw。 */
+  step(outputPixels = true): void {
+    this.frameAvailable = false;
+    this.ppu.outputPixels = outputPixels;
     const lastFrame = this.ppu.frameFinished;
     while (this.ppu.frameFinished === lastFrame) {
       this.tickCpuCycle();
@@ -362,6 +367,7 @@ export class Nes {
     this.apu.finish();
     this.emitAudio();
     this.apu.clearSqe();
+    this.frameAvailable = outputPixels;
   }
 
   /** 3 个 PPU 点，然后 1 个 CPU 周期。空等周期由 step 在内层排空。 */

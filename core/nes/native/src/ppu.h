@@ -13,6 +13,7 @@ public:
   Ppu(PpuBus& bus, Cpu& cpu) : bus_(bus), cpu_(cpu) {}
   void reset();
   void step();
+  void setOutputPixels(bool enabled) { outputPixels_ = enabled; }
   void writeCtrl(std::uint8_t value);
   void writeMask(std::uint8_t value);
   std::uint8_t readStatus();
@@ -74,6 +75,7 @@ private:
   bool evenFrame_ = true;
   bool suppressVblank_ = false;
   bool bgValid_ = false;
+  bool outputPixels_ = true;
   std::uint64_t renderEpoch_ = 0;
   std::uint64_t oamEpoch_ = 0;
   std::uint64_t bgRenderEpoch_ = 0;

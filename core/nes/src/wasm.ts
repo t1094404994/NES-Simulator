@@ -14,6 +14,7 @@ export interface WasmModule {
   _nes_load_rom(handle: number, data: number, size: number): number;
   _nes_set_button(handle: number, player: number, button: number, pressed: number): number;
   _nes_step_frame(handle: number): number;
+  _nes_step_frame_no_video?(handle: number): number;
   _nes_step_frames(handle: number, count: number, audio: number, capacity: number, completed: number): number;
   _nes_get_frame(handle: number, data: number, size: number): number;
   _nes_get_audio(handle: number, data: number, count: number, rate: number): number;
@@ -60,6 +61,7 @@ export class WasmNes {
   private readonly frameEncoder = new FrameEncoder();
   private loaded = false;
   private frameDirty = false;
+  private frameAvailable = true;
   private battery = false;
   private paused = true;
   private disposed = false;
@@ -120,6 +122,7 @@ export class WasmNes {
     this.loaded = true;
     this.frame.fill(0);
     this.frameDirty = false;
+    this.frameAvailable = true;
     this.frameEncoder.requestKeyframe();
     const batteryStatus = this.module._nes_get_save_size(this.handle, this.scratch);
     if (batteryStatus !== 5) this.check(batteryStatus, 'Getting save size');
@@ -161,9 +164,16 @@ export class WasmNes {
     this.check(this.module._nes_set_button(this.handle, player, button, pressed ? 1 : 0), 'Setting button');
   }
 
-  step(): void {
-    this.check(this.module._nes_step_frame(this.handle), 'Stepping frame');
-    this.frameDirty = true;
+  step(outputPixels = true): void {
+    const stepNoVideo = this.module._nes_step_frame_no_video;
+    if (!outputPixels && !stepNoVideo) {
+      throw new Error('WASM core lacks the experimental no-video API; rebuild it with pnpm --filter nes-simulator build:wasm');
+    }
+    this.frameAvailable = false;
+    const status = outputPixels ? this.module._nes_step_frame(this.handle) : stepNoVideo(this.handle);
+    this.check(status, 'Stepping frame');
+    this.frameDirty = outputPixels;
+    this.frameAvailable = outputPixels;
     this.check(this.module._nes_get_audio(this.handle, this.scratch, this.scratch + 4, this.scratch + 8), 'Getting audio');
     const audioPointer = this.module.HEAPU32[this.scratch >>> 2];
     const count = this.module.HEAPU32[(this.scratch + 4) >>> 2];
@@ -180,7 +190,7 @@ export class WasmNes {
     if (!Number.isInteger(count) || count < 1 || count > 16) throw new RangeError('Batch size must be 1..16');
     const status = this.module._nes_step_frames(this.handle, count, this.batchAudio, count * SAMPLE_PER_FRAME, this.scratch);
     const completed = this.module.HEAPU32[this.scratch >>> 2];
-    if (completed) this.frameDirty = true;
+    if (completed) this.frameDirty = this.frameAvailable = true;
     for (let i = 0; i < completed; i += 1) {
       const start = (this.batchAudio >>> 2) + i * SAMPLE_PER_FRAME;
       this.onAudio?.({ sampleRate: SAMPLE_PER_SEC, samples: this.module.HEAPF32.subarray(start, start + SAMPLE_PER_FRAME) });
@@ -207,6 +217,7 @@ export class WasmNes {
 
   redraw(): void {
     if (!this.loaded || this.disposed || !this.onFrame) return;
+    if (!this.frameAvailable) throw new Error('Current frame was stepped without pixel output');
     if (this.frameDirty) {
       this.check(this.module._nes_get_frame(this.handle, this.scratch, this.scratch + 4), 'Getting frame');
       const framePointer = this.module.HEAPU32[this.scratch >>> 2];

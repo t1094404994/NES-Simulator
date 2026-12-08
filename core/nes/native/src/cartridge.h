@@ -40,6 +40,7 @@ public:
 private:
   nes_status batteryStatus() const;
   std::size_t chrOffset(std::uint16_t address) const;
+  void updateMmc3Mappings();
   int mmc3ExtraChrOffset(std::uint16_t address) const;
   void writeMapper16(std::uint8_t reg, std::uint8_t value);
   void writeEepromPins(std::uint8_t value);
@@ -66,6 +67,8 @@ private:
   std::array<std::uint8_t, 4> latchBanks_{};
   std::array<std::uint8_t, 2> latches_{};
   std::array<std::uint8_t, 8> mmc3Banks_{};
+  std::array<std::size_t, 4> mmc3PrgOffsets_{};
+  std::array<std::size_t, 8> mmc3ChrOffsets_{};
   std::array<std::uint8_t, 2048> extraChr_{};
   std::array<std::uint8_t, 8> mapperChr_{};
   std::array<std::uint8_t, 256> eeprom_{};

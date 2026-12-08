@@ -22,6 +22,7 @@ struct nes_handle : nes::CpuDevices {
   nes::Apu apu;
   bool loaded = false;
   bool frameReady = false;
+  bool videoReady = false;
   bool failed = false;
   bool saveDirty = false;
   std::array<char, 256> error{};
@@ -91,7 +92,7 @@ nes_status nes_load_rom(nes_handle* handle, const uint8_t* data, size_t size) {
       controller.reset();
     }
     handle->loaded = true;
-    handle->frameReady = handle->failed = handle->saveDirty = false;
+    handle->frameReady = handle->videoReady = handle->failed = handle->saveDirty = false;
     handle->error[0] = '\0';
   }
   return result;
@@ -109,13 +110,15 @@ nes_status nes_set_button(nes_handle* handle, int32_t player,
   return NES_OK;
 }
 
-nes_status nes_step_frame(nes_handle* handle) {
+static nes_status step_frame(nes_handle* handle, bool outputPixels) {
   if (handle == nullptr) return NES_INVALID_ARGUMENT;
   if (!handle->loaded) return NES_NO_ROM;
   if (handle->failed) return NES_INTERNAL_ERROR;
   handle->frameReady = false;
+  handle->videoReady = false;
   handle->error[0] = '\0';
   try {
+    handle->ppu.setOutputPixels(outputPixels);
     const auto previous = handle->ppu.frameFinished();
     while (handle->ppu.frameFinished() == previous) {
       const auto scanline = handle->ppu.scanline();
@@ -131,12 +134,21 @@ nes_status nes_step_frame(nes_handle* handle) {
     handle->cpu.finishFrame();
     handle->apu.finish();
     handle->frameReady = true;
+    handle->videoReady = outputPixels;
     return NES_OK;
   } catch (const std::exception& error) {
     handle->failed = true;
     std::snprintf(handle->error.data(), handle->error.size(), "%s", error.what());
     return NES_INTERNAL_ERROR;
   }
+}
+
+nes_status nes_step_frame(nes_handle* handle) {
+  return step_frame(handle, true);
+}
+
+nes_status nes_step_frame_no_video(nes_handle* handle) {
+  return step_frame(handle, false);
 }
 
 nes_status nes_step_frames(nes_handle* handle, uint32_t count, float* audio,
@@ -160,7 +172,7 @@ nes_status nes_get_frame(nes_handle* handle, const uint8_t** data, size_t* size)
   if (handle == nullptr || data == nullptr || size == nullptr) return NES_INVALID_ARGUMENT;
   if (!handle->loaded) return NES_NO_ROM;
   if (handle->failed) return NES_INTERNAL_ERROR;
-  if (!handle->frameReady) return NES_NO_FRAME;
+  if (!handle->videoReady) return NES_NO_FRAME;
   *data = handle->ppu.frame().data();
   *size = handle->ppu.frame().size();
   return NES_OK;

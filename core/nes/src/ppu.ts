@@ -301,6 +301,7 @@ export class Ppu{
   public readonly frameData:ArrayBuffer;
   public readonly frameBytes:Uint8Array;
   public readonly frameWords:Uint32Array;
+  public outputPixels=true;
 
   //调色板，小端 R | G<<8 | B<<16 | A<<24
   private paletteRgba:Uint32Array;
@@ -737,21 +738,20 @@ export class Ppu{
             }
           }
         }
-        //根据背景色和精灵色，综合确定这个像素的颜色是什么
-        let paletteAdd:number;
-        if (bkgcolorInPalette === 0 && sprcolorInPalette === 0)
-          paletteAdd = 0x3f00;
-        else if (bkgcolorInPalette !== 0 && sprcolorInPalette === 0)
-          paletteAdd = bkgPaletteAddress;
-        else if (bkgcolorInPalette === 0 && sprcolorInPalette !== 0)
-          paletteAdd = sprPaletteAddress;
-        else{
-          if (sprBehindBackground)
+        if(this.outputPixels){
+          let paletteAdd:number;
+          if (bkgcolorInPalette === 0 && sprcolorInPalette === 0)
+            paletteAdd = 0x3f00;
+          else if (bkgcolorInPalette !== 0 && sprcolorInPalette === 0)
+            paletteAdd = bkgPaletteAddress;
+          else if (bkgcolorInPalette === 0 && sprcolorInPalette !== 0)
+            paletteAdd = sprPaletteAddress;
+          else if (sprBehindBackground)
             paletteAdd = bkgPaletteAddress;
           else
             paletteAdd = sprPaletteAddress;
+          this.frameWords[(y<<8)+x]=this.paletteRgba[this.ppuBus.getValue(paletteAdd)&0x3f];
         }
-        this.frameWords[(y<<8)+x]=this.paletteRgba[this.ppuBus.getValue(paletteAdd)&0x3f];
       }
       if (this.cycle === 257 && this.regMask.isRenderingEnabled()){
         const yInTile:number = this.dataAddress.getYfine();

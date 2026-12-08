@@ -144,6 +144,60 @@ function smokeMapper4ChrRam():void{
   console.log('OK mapper 4 CHR-RAM + 1MB PRG');
 }
 
+function smokeMmc3BankWindows():void{
+  for(const mapper of [4,74,118]){
+    const rom=buildINes({mapper,prg16k:64,chr8k:4});
+    const bytes=new Uint8Array(rom);
+    for(let bank=0;bank<128;bank++){
+      bytes[16+bank*8192]=bank;
+      bytes[16+bank*8192+8191]=bank;
+    }
+    const chrStart=16+64*16384;
+    for(let bank=0;bank<32;bank++){
+      bytes[chrStart+bank*1024]=bank;
+      bytes[chrStart+bank*1024+1023]=bank;
+    }
+    const cart=new CartridgeReader();
+    assert(cart.resetData(rom),`m${mapper} windows load`);
+    const m=cart.mapper as Mapper4;
+    const regs=[6,14,19,21,30,7,111,250];
+    for(const mode of [0,0x40,0x80,0xc0]){
+      for(let reg=0;reg<8;reg++){
+        m.cpuWriteRpg(0x8000,mode|reg);
+        m.cpuWriteRpg(0x8001,regs[reg]);
+      }
+      for(const outer of [null,4,0]){
+        if(outer!==null) m.cpuWriteExp(0x5000,outer);
+        const outerBank=outer===4?64:0;
+        const last=outer===null?127:outerBank|63;
+        const effective=(bank:number)=>outer===null?bank:(outerBank|(bank&63));
+        const prg=[
+          (mode&0x40)?last-1:regs[6],
+          regs[7],
+          (mode&0x40)?regs[6]:last-1,
+          last,
+        ];
+        for(let slot=0;slot<4;slot++){
+          for(const offset of [0,8191]){
+            assert(m.cpuReadRpg(0x8000+slot*8192+offset)===effective(prg[slot])%128,
+              `m${mapper} PRG mode ${mode} outer ${outer} slot ${slot}`);
+          }
+        }
+        for(let slot=0;slot<8;slot++){
+          const logical=(mode&0x80)?(slot+4)&7:slot;
+          const bank=logical<4?regs[logical>>1]+(logical&1):regs[logical-2];
+          for(const offset of [0,1023]){
+            assert(m.ppuReadPt(slot*1024+offset)===bank%32,
+              `m${mapper} CHR mode ${mode} slot ${slot}`);
+          }
+        }
+      }
+      m.reset(cart,true);
+    }
+  }
+  console.log('OK MMC3 PRG/CHR windows');
+}
+
 function smokeMapper7():void{
   const cart=new CartridgeReader();
   assert(cart.resetData(buildINes({mapper:7,prg16k:4,chr8k:0})),'m7 load');
@@ -441,6 +495,7 @@ function main():void{
   smokeMapper3();
   smokeMapper4();
   smokeMapper4ChrRam();
+  smokeMmc3BankWindows();
   smokeMapper7();
   smokeFourScreen();
   smokeMapper9();

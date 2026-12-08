@@ -84,7 +84,28 @@ nes_status Cartridge::load(const std::uint8_t* data, std::size_t size) {
   irqCountEnabled_ = irqEnableAfter_ = irqCycleMode_ = ramSelected_ = false;
   mapperIrqAck_ = mapperBatteryChanged_ = false;
   mapperEpoch_ = 0;
+  if (isMmc3()) updateMmc3Mappings();
   return NES_OK;
+}
+
+void Cartridge::updateMmc3Mappings() {
+  const auto count = prgSize_ / 8192;
+  const auto last = mmc3OuterEnabled_ ? static_cast<std::size_t>(mmc3Outer_ | 0x3f) : count - 1;
+  const std::array<std::size_t, 4> banks{{
+      mmc3PrgMode_ ? last - 1 : mmc3Banks_[6],
+      mmc3Banks_[7],
+      mmc3PrgMode_ ? mmc3Banks_[6] : last - 1,
+      last,
+  }};
+  for (std::size_t i = 0; i < banks.size(); ++i) {
+    const auto bank = mmc3OuterEnabled_ ? mmc3Outer_ | (banks[i] & 0x3f) : banks[i];
+    mmc3PrgOffsets_[i] = (bank % count) * 8192;
+  }
+  for (std::size_t slot = 0; slot < mmc3ChrOffsets_.size(); ++slot) {
+    const auto logical = mmc3ChrMode_ ? (slot + 4) % 8 : slot;
+    const auto bank = logical < 4 ? mmc3Banks_[logical / 2] + (logical & 1) : mmc3Banks_[logical - 2];
+    mmc3ChrOffsets_[slot] = (bank % (chr_.size() / 1024)) * 1024;
+  }
 }
 
 std::uint8_t Cartridge::readPrg(std::uint16_t address) const {
@@ -102,15 +123,7 @@ std::uint8_t Cartridge::readPrg(std::uint16_t address) const {
     offset = static_cast<std::size_t>(address < 0xc000 ? prgLo_ : prgHi_) * 16384 + (address & 0x3fff);
   } else if (isMmc3()) {
     const auto slot = (address - 0x8000) / 8192;
-    const auto count = prgSize_ / 8192;
-    const auto last = mmc3OuterEnabled_ ? static_cast<std::size_t>(mmc3Outer_ | 0x3f) : count - 1;
-    std::size_t bank;
-    if (slot == 0) bank = mmc3PrgMode_ ? last - 1 : mmc3Banks_[6];
-    else if (slot == 1) bank = mmc3Banks_[7];
-    else if (slot == 2) bank = mmc3PrgMode_ ? mmc3Banks_[6] : last - 1;
-    else bank = last;
-    if (mmc3OuterEnabled_) bank = mmc3Outer_ | (bank & 0x3f);
-    offset = (bank % count) * 8192 + (address & 0x1fff);
+    offset = mmc3PrgOffsets_[slot] + (address & 0x1fff);
   } else if (mapper_ == 9 || mapper_ == 23 || mapper_ == 25 || mapper_ == 33 || mapper_ == 69 || mapper_ == 75) {
     const auto slot = static_cast<std::size_t>((address - 0x8000) / 8192);
     const auto count = prgSize_ / 8192;
@@ -144,6 +157,7 @@ void Cartridge::writePrg(std::uint16_t address, std::uint8_t value) {
       } else {
         mmc3Banks_[mmc3Select_] = mmc3Select_ < 2 ? value & 0xfe : value;
       }
+      updateMmc3Mappings();
     } else if (address < 0xc000) {
       if (!(address & 1)) {
         if (mapper_ != 118) mirroring_ = value & 1 ? 0 : 1;
@@ -311,6 +325,7 @@ void Cartridge::writeExpansion(std::uint16_t address, std::uint8_t value) {
   if (isMmc3() && (address & 0xf000) == 0x5000) {
     mmc3OuterEnabled_ = true;
     mmc3Outer_ = value & 4 ? 0x40 : 0;
+    updateMmc3Mappings();
   }
 }
 
@@ -494,10 +509,7 @@ std::size_t Cartridge::chrOffset(std::uint16_t address) const {
     const auto bank = mapperChr_[address / 1024];
     offset = (bank % (chr_.size() / 1024)) * 1024 + (address & 0x3ff);
   } else if (isMmc3()) {
-    auto slot = static_cast<unsigned>(address / 1024);
-    if (mmc3ChrMode_) slot = (slot + 4) % 8;
-    const auto bank = slot < 4 ? mmc3Banks_[slot / 2] + (slot & 1) : mmc3Banks_[slot - 2];
-    offset = (bank % (chr_.size() / 1024)) * 1024 + (address & 0x3ff);
+    offset = mmc3ChrOffsets_[address / 1024] + (address & 0x3ff);
   } else if (mapper_ == 1 && !chrRam_) {
     if (control_ & 0x10) offset = static_cast<std::size_t>(address < 0x1000 ? chrLo_ : chrHi_) * 4096 + (address & 0xfff);
     else offset = static_cast<std::size_t>(chrBank_) * 8192 + address;

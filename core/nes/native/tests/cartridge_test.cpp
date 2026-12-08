@@ -35,7 +35,58 @@ static std::vector<std::uint8_t> bankedRom(std::uint8_t mapper, bool chrRom = tr
   return rom;
 }
 
+static void testMmc3Windows() {
+  for (const std::uint8_t mapper : {4, 74, 118}) {
+    std::vector<std::uint8_t> rom(16 + 64 * 16384 + 4 * 8192);
+    rom[0] = 'N'; rom[1] = 'E'; rom[2] = 'S'; rom[3] = 0x1a;
+    rom[4] = 64; rom[5] = 4;
+    rom[6] = static_cast<std::uint8_t>(mapper << 4);
+    rom[7] = mapper & 0xf0;
+    for (int bank = 0; bank < 128; ++bank) {
+      rom[16 + bank * 8192] = static_cast<std::uint8_t>(bank);
+      rom[16 + bank * 8192 + 8191] = static_cast<std::uint8_t>(bank);
+    }
+    const int chrStart = 16 + 64 * 16384;
+    for (int bank = 0; bank < 32; ++bank) {
+      rom[chrStart + bank * 1024] = static_cast<std::uint8_t>(bank);
+      rom[chrStart + bank * 1024 + 1023] = static_cast<std::uint8_t>(bank);
+    }
+    constexpr std::array<int, 8> regs{{6, 14, 19, 21, 30, 7, 111, 250}};
+    for (const int mode : {0, 0x40, 0x80, 0xc0}) {
+      nes::Cartridge cart;
+      assert(cart.load(rom.data(), rom.size()) == NES_OK);
+      for (int reg = 0; reg < 8; ++reg) {
+        cart.writePrg(0x8000, static_cast<std::uint8_t>(mode | reg));
+        cart.writePrg(0x8001, static_cast<std::uint8_t>(regs[reg]));
+      }
+      for (const int outer : {-1, 4, 0}) {
+        if (outer >= 0) cart.writeExpansion(0x5000, static_cast<std::uint8_t>(outer));
+        const int outerBank = outer == 4 ? 64 : 0;
+        const int last = outer < 0 ? 127 : outerBank | 63;
+        const std::array<int, 4> prg{{
+            mode & 0x40 ? last - 1 : regs[6], regs[7],
+            mode & 0x40 ? regs[6] : last - 1, last,
+        }};
+        for (int slot = 0; slot < 4; ++slot) {
+          const int bank = (outer < 0 ? prg[slot] : outerBank | (prg[slot] & 63)) % 128;
+          for (const int offset : {0, 8191}) {
+            assert(cart.readPrg(static_cast<std::uint16_t>(0x8000 + slot * 8192 + offset)) == bank);
+          }
+        }
+        for (int slot = 0; slot < 8; ++slot) {
+          const int logical = mode & 0x80 ? (slot + 4) & 7 : slot;
+          const int bank = logical < 4 ? regs[logical / 2] + (logical & 1) : regs[logical - 2];
+          for (const int offset : {0, 1023}) {
+            assert(cart.readChr(static_cast<std::uint16_t>(slot * 1024 + offset)) == bank % 32);
+          }
+        }
+      }
+    }
+  }
+}
+
 int main() {
+  testMmc3Windows();
   const auto rom = readRom("../../source/SuperMarioBros.nes");
   nes::Cartridge cart;
   assert(cart.load(rom.data(), rom.size()) == NES_OK);

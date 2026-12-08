@@ -53,24 +53,35 @@ Emscripten WASM 核心：
    两种核心均可使用 Worker。Worker 模拟与主线程绘制和音频分离，不依赖 SharedArrayBuffer。
    高倍速下 WASM 每批最多执行两帧并保留逐帧音频；批次间处理输入及时间预算。
    Worker 消息队列限制为一次在途刷新，渲染器切换时补关键帧。
+   Worker 每轮最多导出一次变更的电池档，退出和页面隐藏时仍会请求最新快照；
+   存档格式不变。MMC3（Mapper 4、74、118）的 PRG/CHR 映射在 bank 切换时缓存。
 3. 运行 `pnpm --filter nes-simulator test:wasm`，比较两种 WASM 构建与 JS 在 21 款现有 ROM
    各 180 帧的完整画面和音频，并测试增量帧、异常诊断及存档往返。
    批量 C ABI 为 `nes_step_frames`：最多 16 帧，输出逐帧音频和已完成帧数，存档变更合并；
    批次内输入保持不变，单帧接口保持可用。完整缓冲区和错误语义见头文件。
 
 性能对比：运行 `pnpm dev` 后打开 playground 的 `/benchmark.html`，选择本地 ROM。
-两种核心交替测试，各预热 60 帧，再测 180 帧，重复 5 次取中位数；包括整帧拷贝和
-音频回调，分别测试每帧提交整帧以及每 16 帧提交增量；不包括渲染、播放、加载和编译，
+两种核心交替测试，各预热 64 帧，再测 192 帧，重复 5 次取中位数；包括帧拷贝和
+音频回调，分别测试每帧提交整帧、每 4 或 16 帧提交增量；不包括渲染、播放、加载和编译，
 测试期间不输入按键。WASM 和 JS 均默认按上一次提交画面生成瓦片增量，高倍速时 WASM
-仅在提交画面时读取并拷贝最终帧。浏览器内文件不会上传。也可运行
+仅在提交画面时读取并拷贝最终帧。基准还对比实验性的中间帧不输出像素：仍执行 PPU
+时序、取图、精灵碰撞及 APU，下一次需要画面时必须完整输出一帧；正常游戏循环不使用
+此功能。输出的模拟帧率是无实时调度、无画面渲染的吞吐量，不代表实际显示帧率。
+测试 WASM 前须重新构建 WASM，也可在基准页面选择仅测试 JS。浏览器内文件不会上传。也可运行
 `pnpm --filter nes-simulator bench:wasm` 测试 Node.js（预热期间发送固定按键，并比较两种 WASM 构建及两帧批处理），
-结果不能直接当作浏览器性能。
+结果不能直接当作浏览器性能。`pnpm --filter nes-simulator test:no-video` 验证 JS 实验路径的
+音画一致性；`pnpm --filter nes-simulator exec tsx scripts/test-no-video.ts --benchmark`
+可在 Node.js 测试该原型的吞吐；`pnpm --filter nes-simulator test:worker-save`
+验证 Worker 合并存档与快照。
+本机 Apple M4 / Node 24.12、超级马里奥 3、每 16 个模拟帧提交一次画面时，
+MMC3 映射优化前后正常输出像素的 192 帧中位耗时分别为 820.9 ms 和 367.9 ms
+（各测 5 次，不包括实际渲染和音频播放）。该结果不能代表手机或 WASM 的表现。
 WASM 使用 `-O3 -flto`。本机 Apple M4、Node 24.12 的 180 帧 WASM 中位耗时，
 相比原 `-O2` 构建分别为：SuperMarioBros 430.7→359.6 ms、Jackal 363.0→272.1 ms、
 super-mario-bros-3 440.2→355.6 ms；同次优化后 JS 分别为 293.0、152.1、719.2 ms。
 同机 Electron 43 / Chromium 150 中，分别预热 120 帧、测量 360 帧、交替运行 7 次取中位数，
 WASM `-O2` / `-O3 -flto` 分别为 1405.9/1172.6、1218.6/944.2、1416.4/1170.3 ms。
-使用上面的 playground 测试方法，优化后 JS / WASM 的 180 帧分别为
+使用当时的 playground 测试方法，优化后 JS / WASM 的 180 帧分别为
 279.8/592.6、155.1/493.0、320.1/591.3 ms。
 结果取决于设备、运行环境和游戏，不能代表实际呈现帧率。
 运行 `pnpm --filter nes-simulator test:native` 可执行全部 21 款现有游戏各 180 帧的

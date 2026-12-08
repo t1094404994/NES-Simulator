@@ -23,6 +23,8 @@
     "test:wasm": "tsx native/tests/wasm_test.ts",
     "test:wasm-batch": "tsx native/tests/wasm_batch_test.ts",
     "bench:wasm": "tsx native/tests/wasm_test.ts --benchmark",
+    "test:no-video": "tsx scripts/test-no-video.ts",
+    "test:worker-save": "tsx ../../apps/web/tests/nesWorkerSave.test.ts",
     "test:native": "sh native/tests/run.sh",
     "smoke:mappers": "tsx scripts/smoke-mappers.ts",
     "test:nesdev": "tsx scripts/run-nesdev.ts"

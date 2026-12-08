@@ -23,6 +23,10 @@ static int run(const char* path, int index) {
   nes_handle* nes = nes_create();
   if (!nes) { free(rom); return 1; }
   const nes_status load = nes_load_rom(nes, rom, (size_t)length);
+  nes_handle* noVideo = nes_create();
+  if (!noVideo || nes_load_rom(noVideo, rom, (size_t)length) != NES_OK) {
+    free(rom); nes_destroy(nes); nes_destroy(noVideo); return 1;
+  }
   free(rom);
   if (load != NES_OK) {
     fprintf(stderr, "Cannot load ROM: %s (status %d)\n", path, load);
@@ -33,10 +37,12 @@ static int run(const char* path, int index) {
   size_t pixelSize = 0;
   if (nes_get_frame(nes, &pixels, &pixelSize) != NES_NO_FRAME) { nes_destroy(nes); return 1; }
   for (int frame = 0; frame < 180; ++frame) {
-    if (frame == 5 && nes_set_button(nes, 1, NES_BUTTON_START, 1) != NES_OK) { nes_destroy(nes); return 1; }
-    if (frame == 7 && nes_set_button(nes, 1, NES_BUTTON_START, 0) != NES_OK) { nes_destroy(nes); return 1; }
-    if (frame == 12 && nes_set_button(nes, 1, NES_BUTTON_A, 1) != NES_OK) { nes_destroy(nes); return 1; }
-    if (frame == 16 && nes_set_button(nes, 1, NES_BUTTON_A, 0) != NES_OK) { nes_destroy(nes); return 1; }
+    if (frame == 5 || frame == 7 || frame == 12 || frame == 16) {
+      const int button = frame < 10 ? NES_BUTTON_START : NES_BUTTON_A;
+      const int pressed = frame == 5 || frame == 12;
+      if (nes_set_button(nes, 1, button, pressed) != NES_OK ||
+          nes_set_button(noVideo, 1, button, pressed) != NES_OK) { nes_destroy(nes); nes_destroy(noVideo); return 1; }
+    }
     if (nes_step_frame(nes) != NES_OK) {
       fprintf(stderr, "Frame failed for %s: %s\n", path, nes_last_error(nes));
       nes_destroy(nes);
@@ -48,7 +54,23 @@ static int run(const char* path, int index) {
     if (nes_get_frame(nes, &pixels, &pixelSize) != NES_OK || pixelSize != 256 * 240 * 4 ||
         nes_get_audio(nes, &audio, &count, &rate) != NES_OK || count != 735 || rate != 44100) {
       nes_destroy(nes);
+      nes_destroy(noVideo);
       return 1;
+    }
+    const int present = frame % 16 == 15 || frame % 37 == 0;
+    const nes_status skipStatus = present ? nes_step_frame(noVideo) : nes_step_frame_no_video(noVideo);
+    const uint8_t* skipPixels = NULL;
+    size_t skipSize = 0, skipCount = 0;
+    uint32_t skipRate = 0;
+    const float* skipAudio = NULL;
+    const nes_status frameStatus = nes_get_frame(noVideo, &skipPixels, &skipSize);
+    if (skipStatus != NES_OK ||
+        nes_get_audio(noVideo, &skipAudio, &skipCount, &skipRate) != NES_OK ||
+        skipCount != count || skipRate != rate || memcmp(audio, skipAudio, count * sizeof(float)) != 0 ||
+        (present ? frameStatus != NES_OK || skipSize != pixelSize || memcmp(pixels, skipPixels, pixelSize) != 0
+                 : frameStatus != NES_NO_FRAME)) {
+      fprintf(stderr, "No-video mismatch for %s at frame %d\n", path, frame);
+      nes_destroy(nes); nes_destroy(noVideo); return 1;
     }
     uint32_t frameHash = 2166136261u;
     for (size_t j = 0; j < pixelSize; ++j) frameHash = (frameHash ^ pixels[j]) * 16777619u;
@@ -61,6 +83,7 @@ static int run(const char* path, int index) {
     printf("%d,%d,%u,%u\n", index, frame, frameHash, audioHash);
   }
   nes_destroy(nes);
+  nes_destroy(noVideo);
   return 0;
 }
 

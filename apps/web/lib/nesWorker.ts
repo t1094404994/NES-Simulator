@@ -7,7 +7,7 @@ let speed = 1;
 let nextTime = 0;
 let audio = new Float32Array(16 * 735);
 let audioCount = 0;
-let dirtySave: Uint8Array | null = null;
+let dirtySave = false;
 let hasChanges = false;
 let frame: WorkerFrame | null = null;
 
@@ -39,12 +39,12 @@ async function load(rom: ArrayBuffer, core: 'js' | 'wasm'): Promise<void> {
     nes.onFrame = captureFrame;
     nes.onSaveDirty = () => {
       hasChanges = true;
-      dirtySave = nes?.exportSave() ?? null;
+      dirtySave = true;
     };
   }
   const ok = nes.loadRom(rom);
   nextTime = 0;
-  dirtySave = null;
+  dirtySave = false;
   hasChanges = false;
   const battery = ok && nes.hasBattery();
   send({ type: 'loaded', ok, battery, save: battery ? nes.exportSave() : null });
@@ -77,16 +77,17 @@ function tick(request: Extract<WorkerRequest, { type: 'tick' }>): void {
   if (request.keyframe) nes.requestKeyframe();
   if (steps || request.redraw || request.keyframe) nes.redraw();
   const samples = audio.slice(0, audioCount);
-  const result: WorkerResponse = { type: 'tick', steps, frame, audio: samples, save: dirtySave };
+  const save = dirtySave ? nes.exportSave() : null;
+  const result: WorkerResponse = { type: 'tick', steps, frame, audio: samples, save };
   const transfer: Transferable[] = [samples.buffer];
   if (frame) {
     const output: WorkerFrame = frame;
     if (output.rgba) transfer.push(output.rgba.buffer);
     for (const tile of output.tiles) transfer.push(tile.rgba.buffer);
   }
-  if (dirtySave) transfer.push(dirtySave.buffer);
-  dirtySave = null;
+  if (save) transfer.push(save.buffer);
   send(result, transfer);
+  dirtySave = false;
 }
 
 async function handle(request: WorkerRequest): Promise<void> {

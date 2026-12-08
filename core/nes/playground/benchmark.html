@@ -3,10 +3,17 @@
 <head><meta charset="utf-8"><title>NES core benchmark</title></head>
 <body>
   <h1>NES core benchmark</h1>
-  <p>Select a local ROM. Both cores run 60 warm-up frames and 180 measured frames, five times each.
-    It measures full frames every step and delta frames every 16 steps. The median includes frame
-    and audio callbacks, but not rendering or playback.</p>
+  <p>Select a local ROM. Both cores run 64 warm-up frames and 192 measured frames, five times each.
+    It compares normal pixel output with experimental no-video intermediate frames at 4 and 16
+    steps per presentation. The median includes frame and audio callbacks, but not rendering,
+    playback, Worker communication or real-time scheduling. Rebuild WASM before testing it.</p>
   <input id="rom" type="file" accept=".nes">
+  <label>Core
+    <select id="core">
+      <option value="both">JS + WASM</option>
+      <option value="js">JS only</option>
+    </select>
+  </label>
   <button id="run" disabled>Run benchmark</button>
   <pre id="result"></pre>
   <script type="module" src="/benchmark.ts"></script>
