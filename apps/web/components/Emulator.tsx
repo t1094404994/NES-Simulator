@@ -7,6 +7,7 @@ import {
   NesButton,
   WasmNes,
   loadWasmModule,
+  supportsWasmExceptions,
   PLAYER1_KEY_MAP,
   PLAYER2_KEY_MAP,
   detectRenderers,
@@ -108,7 +109,8 @@ export function Emulator(props: EmulatorProps) {
     if (selected === 'js') {
       setCore('js');
     } else {
-      void loadWasmModule('/nes/nes-core.mjs').then((module) => {
+      const url = supportsWasmExceptions() ? '/nes/nes-core-eh.mjs' : '/nes/nes-core.mjs';
+      void loadWasmModule(url).then((module) => {
         if (!cancelled) setCore(module);
       }).catch((error: unknown) => {
         if (cancelled) return;

@@ -1,5 +1,5 @@
 import { NesButton } from './controller';
-import { CATCHUP_BUDGET_MS, catchUpLimit, type NesAudioFrame, type NesFrame, type NesPlayer, type NesStats } from './nes';
+import { CATCHUP_BUDGET_MS, catchUpLimit, FrameEncoder, type NesAudioFrame, type NesFrame, type NesFrameMode, type NesPlayer, type NesStats } from './nes';
 
 export interface WasmModule {
   HEAPU8: Uint8Array;
@@ -24,6 +24,17 @@ export interface WasmModule {
 
 type ModuleFactory = (options?: { wasmBinary?: Uint8Array }) => Promise<WasmModule>;
 
+/** 检测 Emscripten 原生 WASM 异常处理所需的 tag 和 try/catch 指令。 */
+export function supportsWasmExceptions(): boolean {
+  return typeof WebAssembly !== 'undefined' && WebAssembly.validate(new Uint8Array([
+    0, 97, 115, 109, 1, 0, 0, 0,
+    1, 4, 1, 96, 0, 0,
+    3, 2, 1, 0,
+    13, 3, 1, 0, 0,
+    10, 11, 1, 9, 0, 6, 64, 8, 0, 7, 0, 11, 11,
+  ]));
+}
+
 /** 加载 Emscripten 模块；URL 应指向同源的 nes-core.mjs。 */
 export async function loadWasmModule(url: string, wasmBinary?: Uint8Array): Promise<WasmModule> {
   const moduleUrl = typeof window === 'undefined' ? url : new URL(url, window.location.href).href;
@@ -31,7 +42,7 @@ export async function loadWasmModule(url: string, wasmBinary?: Uint8Array): Prom
   return module.default(wasmBinary ? { wasmBinary } : undefined);
 }
 
-/** 与 Web 宿主使用的 Nes 接口兼容，WASM 画面以整帧输出。 */
+/** 与 Web 宿主使用的 Nes 接口兼容。 */
 export class WasmNes {
   onFrame: ((frame: NesFrame) => void) | null = null;
   onAudio: ((audio: NesAudioFrame) => void) | null = null;
@@ -43,7 +54,10 @@ export class WasmNes {
   private readonly handle: number;
   private readonly scratch: number;
   private readonly frame = new Uint8ClampedArray(256 * 240 * 4);
+  private readonly frameEncoder = new FrameEncoder();
   private loaded = false;
+  private frameDirty = false;
+  private battery = false;
   private paused = true;
   private disposed = false;
   private animation: number | null = null;
@@ -87,25 +101,35 @@ export class WasmNes {
       this.module._nes_load_rom(this.handle, pointer, buffer.byteLength));
     if (status === 2 || status === 3) {
       this.loaded = false;
+      this.battery = false;
       return false;
     }
     this.check(status, 'Loading ROM');
     this.loaded = true;
     this.frame.fill(0);
+    this.frameDirty = false;
+    this.frameEncoder.requestKeyframe();
+    const batteryStatus = this.module._nes_get_save_size(this.handle, this.scratch);
+    if (batteryStatus !== 5) this.check(batteryStatus, 'Getting save size');
+    this.battery = batteryStatus === 0;
     this.nextTime = 0;
     return true;
   }
 
   hasBattery(): boolean {
+    if (!this.loaded) return false;
+    return this.battery;
+  }
+
+  private saveSize(): number {
     const status = this.module._nes_get_save_size(this.handle, this.scratch);
-    if (status === 4 || status === 5) return false;
     this.check(status, 'Getting save size');
-    return true;
+    return this.module.HEAPU32[this.scratch >>> 2];
   }
 
   exportSave(): Uint8Array | null {
     if (!this.hasBattery()) return null;
-    const size = this.module.HEAPU32[this.scratch >>> 2];
+    const size = this.saveSize();
     const pointer = this.module._malloc(size);
     if (!pointer) throw new Error('Unable to allocate WASM save buffer');
     try {
@@ -127,11 +151,7 @@ export class WasmNes {
 
   step(): void {
     this.check(this.module._nes_step_frame(this.handle), 'Stepping frame');
-    this.check(this.module._nes_get_frame(this.handle, this.scratch, this.scratch + 4), 'Getting frame');
-    const framePointer = this.module.HEAPU32[this.scratch >>> 2];
-    const frameSize = this.module.HEAPU32[(this.scratch + 4) >>> 2];
-    if (frameSize !== this.frame.length) throw new Error(`Unexpected frame size: ${frameSize}`);
-    this.frame.set(this.module.HEAPU8.subarray(framePointer, framePointer + frameSize));
+    this.frameDirty = true;
     this.check(this.module._nes_get_audio(this.handle, this.scratch, this.scratch + 4, this.scratch + 8), 'Getting audio');
     const audioPointer = this.module.HEAPU32[this.scratch >>> 2];
     const count = this.module.HEAPU32[(this.scratch + 4) >>> 2];
@@ -143,12 +163,29 @@ export class WasmNes {
     }
   }
 
-  requestKeyframe(): void {}
+  getFrameMode(): NesFrameMode {
+    return this.frameEncoder.getMode();
+  }
+
+  setFrameMode(mode: NesFrameMode): void {
+    this.frameEncoder.setMode(mode);
+  }
+
+  requestKeyframe(): void {
+    this.frameEncoder.requestKeyframe();
+  }
 
   redraw(): void {
-    if (this.loaded && !this.disposed) {
-      this.onFrame?.({ width: 256, height: 240, rgba: this.frame, keyframe: true, tiles: [] });
+    if (!this.loaded || this.disposed || !this.onFrame) return;
+    if (this.frameDirty) {
+      this.check(this.module._nes_get_frame(this.handle, this.scratch, this.scratch + 4), 'Getting frame');
+      const framePointer = this.module.HEAPU32[this.scratch >>> 2];
+      const frameSize = this.module.HEAPU32[(this.scratch + 4) >>> 2];
+      if (frameSize !== this.frame.length) throw new Error(`Unexpected frame size: ${frameSize}`);
+      this.frame.set(this.module.HEAPU8.subarray(framePointer, framePointer + frameSize));
+      this.frameDirty = false;
     }
+    this.onFrame(this.frameEncoder.encode(this.frame));
   }
 
   setDebug(on: boolean): void {

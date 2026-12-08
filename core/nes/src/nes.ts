@@ -62,6 +62,65 @@ function copyTile(src: Uint32Array, tx: number, ty: number, dst: Uint32Array, ds
   }
 }
 
+/** 按上一张已提交画面生成整帧或增量。 */
+export class FrameEncoder {
+  private mode: NesFrameMode = 'delta';
+  private seen = false;
+  private prevHash = new Uint32Array(TILE_COUNT);
+  private changedRgba = new Uint8ClampedArray(TILE_COUNT * TILE * TILE * 4);
+  private changedWords = new Uint32Array(this.changedRgba.buffer);
+  private tiles: NesFrameTile[] = [];
+
+  getMode(): NesFrameMode {
+    return this.mode;
+  }
+
+  setMode(mode: NesFrameMode): void {
+    this.mode = mode;
+    this.requestKeyframe();
+  }
+
+  requestKeyframe(): void {
+    this.seen = false;
+  }
+
+  encode(rgba: Uint8ClampedArray): NesFrame {
+    if (this.mode === 'full') {
+      return { width: NES_WIDTH, height: NES_HEIGHT, rgba, keyframe: true, tiles: NO_TILES };
+    }
+    const words = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.byteLength / 4);
+    if (!this.seen) {
+      for (let ty = 0; ty < TILE_ROWS; ty += 1) {
+        for (let tx = 0; tx < TILE_COLS; tx += 1) {
+          this.prevHash[ty * TILE_COLS + tx] = hashTile(words, tx, ty);
+        }
+      }
+      this.seen = true;
+      return { width: NES_WIDTH, height: NES_HEIGHT, rgba, keyframe: true, tiles: NO_TILES };
+    }
+
+    let count = 0;
+    for (let ty = 0; ty < TILE_ROWS; ty += 1) {
+      for (let tx = 0; tx < TILE_COLS; tx += 1) {
+        const index = ty * TILE_COLS + tx;
+        const hash = hashTile(words, tx, ty);
+        if (hash === this.prevHash[index]) continue;
+        this.prevHash[index] = hash;
+        copyTile(words, tx, ty, this.changedWords, count * TILE_WORDS);
+        const tile = this.tiles[count] ?? { x: 0, y: 0, rgba: this.changedRgba.subarray(0, TILE_WORDS * 4) };
+        tile.x = tx;
+        tile.y = ty;
+        tile.rgba = this.changedRgba.subarray(count * TILE_WORDS * 4, (count + 1) * TILE_WORDS * 4);
+        this.tiles[count] = tile;
+        count += 1;
+      }
+    }
+    this.tiles.length = count;
+    const keyframe = count > DIRTY_LIMIT;
+    return { width: NES_WIDTH, height: NES_HEIGHT, rgba, keyframe, tiles: keyframe ? NO_TILES : this.tiles };
+  }
+}
+
 /** 一帧模拟产生的单声道采样。samples 在下一次 onAudio 前有效。 */
 export interface NesAudioFrame {
   sampleRate: number;
@@ -144,15 +203,9 @@ export class Nes {
   private statsWindowStart = 0;
   private frameHandle: { id: number; raf: boolean } | null = null;
   private frameRgba: Uint8ClampedArray;
-  private frameWords: Uint32Array;
+  private frameEncoder = new FrameEncoder();
   private audioScratch = new Float32Array(Math.ceil(SAMPLE_PER_FRAME));
   private romLoaded = false;
-  private frameMode: NesFrameMode = 'delta';
-  private frameSeen = false;
-  private prevHash = new Uint32Array(TILE_COUNT);
-  private changedRgba = new Uint8ClampedArray(TILE_COUNT * TILE * TILE * 4);
-  private changedWords = new Uint32Array(this.changedRgba.buffer);
-  private tiles: NesFrameTile[] = [];
 
   constructor() {
     this.cpubus = new CpuBus();
@@ -160,7 +213,6 @@ export class Nes {
     this.ppuBus = new PpuBus();
     this.ppu = new Ppu();
     this.frameRgba = new Uint8ClampedArray(this.ppu.frameData);
-    this.frameWords = this.ppu.frameWords;
     this.apu = new Apu();
     this.controllerL = new Controller();
     this.controllerR = new Controller();
@@ -191,7 +243,7 @@ export class Nes {
   }
 
   getFrameMode(): NesFrameMode {
-    return this.frameMode;
+    return this.frameEncoder.getMode();
   }
 
   /**
@@ -199,13 +251,12 @@ export class Nes {
    * 变化超过一半时改为关键帧。默认 delta。
    */
   setFrameMode(mode: NesFrameMode): void {
-    this.frameMode = mode;
-    this.frameSeen = false;
+    this.frameEncoder.setMode(mode);
   }
 
   /** 下一帧按整帧提交，供更换渲染器后补画面。 */
   requestKeyframe(): void {
-    this.frameSeen = false;
+    this.frameEncoder.requestKeyframe();
   }
 
   /** 用当前 PPU 画面立刻回调一次。暂停时更换渲染器也会补上画面。 */
@@ -247,7 +298,7 @@ export class Nes {
     this.controllerL.reset(true);
     this.controllerR.reset(false);
     this.romLoaded = true;
-    this.frameSeen = false;
+    this.frameEncoder.requestKeyframe();
     this.nextLogicTime = 0;
     return true;
   }
@@ -426,58 +477,7 @@ export class Nes {
     if (!this.onFrame) {
       return;
     }
-    if (this.frameMode === 'full' || !this.frameSeen) {
-      if (this.frameMode === 'delta') {
-        this.captureHashes();
-        this.frameSeen = true;
-      }
-      this.onFrame({
-        width: NES_WIDTH,
-        height: NES_HEIGHT,
-        rgba: this.frameRgba,
-        keyframe: true,
-        tiles: NO_TILES,
-      });
-      return;
-    }
-
-    const words = this.frameWords;
-    let count = 0;
-    for (let ty = 0; ty < TILE_ROWS; ty += 1) {
-      for (let tx = 0; tx < TILE_COLS; tx += 1) {
-        const index = ty * TILE_COLS + tx;
-        const hash = hashTile(words, tx, ty);
-        if (hash === this.prevHash[index]) {
-          continue;
-        }
-        this.prevHash[index] = hash;
-        copyTile(words, tx, ty, this.changedWords, count * TILE_WORDS);
-        const tile = this.tiles[count] ?? { x: 0, y: 0, rgba: this.changedRgba.subarray(0, TILE_WORDS * 4) };
-        tile.x = tx;
-        tile.y = ty;
-        tile.rgba = this.changedRgba.subarray(count * TILE_WORDS * 4, (count + 1) * TILE_WORDS * 4);
-        this.tiles[count] = tile;
-        count += 1;
-      }
-    }
-    this.tiles.length = count;
-    const keyframe = count > DIRTY_LIMIT;
-    this.onFrame({
-      width: NES_WIDTH,
-      height: NES_HEIGHT,
-      rgba: this.frameRgba,
-      keyframe,
-      tiles: keyframe ? NO_TILES : this.tiles,
-    });
-  }
-
-  private captureHashes(): void {
-    const words = this.frameWords;
-    for (let ty = 0; ty < TILE_ROWS; ty += 1) {
-      for (let tx = 0; tx < TILE_COLS; tx += 1) {
-        this.prevHash[ty * TILE_COLS + tx] = hashTile(words, tx, ty);
-      }
-    }
+    this.onFrame(this.frameEncoder.encode(this.frameRgba));
   }
 
   private emitAudio(): void {

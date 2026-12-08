@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { NesButton } from '../../src/controller';
-import { Nes } from '../../src/nes';
-import { loadWasmModule, WasmNes } from '../../src/wasm';
+import { FrameEncoder, Nes } from '../../src/nes';
+import { loadWasmModule, supportsWasmExceptions, WasmNes, type WasmModule } from '../../src/wasm';
+import type { NesFrame } from '../../src/nes';
 
 const roms = [
   'SuperMarioBros.nes', 'Soccer (JU).nes', 'castlevania-ii-simons-quest.nes',
@@ -14,11 +15,23 @@ const roms = [
   'dq-cn.nes', 'ff3-cn.nes', 'super-mario-bros-3.nes', 'nekketsu-fighting-legend-cn.nes',
   'Balloon Fight (JU).nes', 'Geimos (J).nes', 'MagicalMathematics(C.A.I).nes', 'Super Mario Bros (J).nes',
 ];
-const modulePath = '../../apps/web/public/nes/nes-core.mjs';
-const module = await loadWasmModule(
-  pathToFileURL(`${process.cwd()}/${modulePath}`).href,
-  readFileSync('../../apps/web/public/nes/nes-core.wasm'),
-);
+async function loadVariant(name: string): Promise<WasmModule> {
+  const modulePath = `../../apps/web/public/nes/${name}`;
+  return loadWasmModule(
+    pathToFileURL(`${process.cwd()}/${modulePath}.mjs`).href,
+    readFileSync(`${modulePath}.wasm`),
+  );
+}
+const modules: Record<string, WasmModule> = { 'wasm-js': await loadVariant('nes-core') };
+if (supportsWasmExceptions()) modules['wasm-native'] = await loadVariant('nes-core-eh');
+else console.log('Native WASM exceptions unsupported; testing JS exception variant only.');
+const validate = WebAssembly.validate;
+try {
+  WebAssembly.validate = () => false;
+  if (supportsWasmExceptions()) throw new Error('Unsupported WASM exceptions were accepted');
+} finally {
+  WebAssembly.validate = validate;
+}
 
 function hash(bytes: ArrayLike<number>): number {
   let value = 2166136261;
@@ -36,32 +49,52 @@ function buttons(nes: Nes | WasmNes, frame: number): void {
 }
 
 function setup(nes: Nes | WasmNes, rom: ArrayBuffer): void {
-  if (nes instanceof Nes) nes.setFrameMode('full');
+  nes.setFrameMode('full');
   if (!nes.loadRom(rom)) throw new Error('Cannot load ROM');
 }
 
 if (process.argv.includes('--benchmark')) {
   for (const name of [roms[0], roms[7], roms[15]]) {
     const rom = readRom(name);
-    const results: Record<string, number[]> = { js: [], wasm: [] };
-    for (let run = 0; run < 5; run += 1) {
-      for (const kind of run % 2 ? ['wasm', 'js'] : ['js', 'wasm']) {
-        const nes = kind === 'js' ? new Nes() : new WasmNes(module);
-        setup(nes, rom);
-        nes.onFrame = () => {};
-        nes.onAudio = () => {};
-        for (let frame = 0; frame < 60; frame += 1) { buttons(nes, frame); nes.step(); nes.redraw(); }
-        const start = performance.now();
-        for (let frame = 0; frame < 180; frame += 1) { nes.step(); nes.redraw(); }
-        results[kind].push(performance.now() - start);
-        nes.dispose();
+    for (const interval of [1, 16]) {
+      const results: Record<string, number[]> = { js: [], ...Object.fromEntries(Object.keys(modules).map((key) => [key, []])) };
+      for (let run = 0; run < 5; run += 1) {
+        const kinds = Object.keys(results);
+        if (run % 2) kinds.reverse();
+        for (const kind of kinds) {
+          const nes = kind === 'js' ? new Nes() : new WasmNes(modules[kind]);
+          setup(nes, rom);
+          nes.setFrameMode(interval === 1 ? 'full' : 'delta');
+          nes.onFrame = () => {};
+          nes.onAudio = () => {};
+          for (let frame = 0; frame < 60; frame += 1) {
+            buttons(nes, frame); nes.step(); if (frame % interval === 0) nes.redraw();
+          }
+          const start = performance.now();
+          for (let frame = 0; frame < 180; frame += 1) {
+            nes.step(); if (frame % interval === interval - 1 || frame === 179) nes.redraw();
+          }
+          results[kind].push(performance.now() - start);
+          nes.dispose();
+        }
       }
+      const median = (values: number[]) => values.sort((a, b) => a - b)[2];
+      const summary = Object.entries(results).map(([kind, values]) => `${kind} ${median(values).toFixed(1)} ms`).join(', ');
+      console.log(`${name} (${interval} steps/present, ${interval === 1 ? 'full' : 'delta'}): ${summary} (180 frames, median of 5)`);
     }
-    const median = (values: number[]) => values.sort((a, b) => a - b)[2];
-    const js = median(results.js), wasm = median(results.wasm);
-    console.log(`${name}: JS ${js.toFixed(1)} ms, WASM ${wasm.toFixed(1)} ms, ${(js / wasm).toFixed(2)}x (180 frames, median of 5)`);
   }
 } else {
+ const encoder = new FrameEncoder();
+ const pixels = new Uint8ClampedArray(256 * 240 * 4);
+ if (!encoder.encode(pixels).keyframe) throw new Error('First frame was not a keyframe');
+ pixels.fill(255, 0, 256 * 120 * 4);
+ const half = encoder.encode(pixels);
+ if (half.keyframe || half.tiles.length !== 480) throw new Error('Half-frame delta threshold failed');
+ pixels.fill(0);
+ pixels[256 * 120 * 4] = 1;
+ const overHalf = encoder.encode(pixels);
+ if (!overHalf.keyframe || overHalf.tiles.length !== 0) throw new Error('Large delta did not become a keyframe');
+ for (const [variant, module] of Object.entries(modules)) {
   for (const name of roms) {
     const js = new Nes();
     const wasm = new WasmNes(module);
@@ -87,6 +120,82 @@ if (process.argv.includes('--benchmark')) {
     }
     js.dispose(); wasm.dispose();
   }
+
+  let fetches = 0;
+  const monitored = Object.create(module) as WasmModule;
+  monitored._nes_get_frame = (...args) => {
+    fetches += 1;
+    return module._nes_get_frame(...args);
+  };
+  const jsDelta = new Nes();
+  const wasmDelta = new WasmNes(monitored);
+  const deltaRom = readRom(roms[0]);
+  if (!jsDelta.loadRom(deltaRom) || !wasmDelta.loadRom(deltaRom)) throw new Error('Cannot load delta ROM');
+  const images = [new Uint8ClampedArray(256 * 240 * 4), new Uint8ClampedArray(256 * 240 * 4)];
+  const records: { keyframe: boolean; tiles: string; hash: number }[] = [];
+  function collect(frame: NesFrame, index: number): void {
+    const image = images[index];
+    if (frame.keyframe) {
+      image.set(frame.rgba);
+    } else {
+      for (const tile of frame.tiles) {
+        for (let row = 0; row < 8; row += 1) {
+          image.set(tile.rgba.subarray(row * 32, (row + 1) * 32), ((tile.y * 8 + row) * 256 + tile.x * 8) * 4);
+        }
+      }
+    }
+    if (hash(image) !== hash(frame.rgba)) throw new Error('Delta did not reconstruct frame');
+    records[index] = { keyframe: frame.keyframe, tiles: frame.tiles.map((tile) => `${tile.x},${tile.y}`).join(';'), hash: hash(image) };
+  }
+  jsDelta.onFrame = (frame) => collect(frame, 0);
+  wasmDelta.onFrame = (frame) => collect(frame, 1);
+  let changedTiles = false;
+  for (let frame = 0; frame < 120; frame += 1) {
+    buttons(jsDelta, frame); buttons(wasmDelta, frame);
+    jsDelta.step(); wasmDelta.step();
+    if (frame === 2 && fetches !== 0) throw new Error('WASM fetched an intermediate frame');
+    if (frame % 4 !== 3) continue;
+    const before = fetches;
+    jsDelta.redraw(); wasmDelta.redraw();
+    if (fetches !== before + 1) throw new Error('WASM did not fetch exactly once per presentation');
+    if (JSON.stringify(records[0]) !== JSON.stringify(records[1])) throw new Error(`Delta mismatch at frame ${frame}`);
+    changedTiles ||= !records[1].keyframe && records[1].tiles.length > 0;
+    if (frame === 3) {
+      jsDelta.redraw(); wasmDelta.redraw();
+      if (fetches !== before + 1 || records[1].keyframe || records[1].tiles) throw new Error('Unchanged redraw was not empty');
+      jsDelta.requestKeyframe(); wasmDelta.requestKeyframe();
+      jsDelta.redraw(); wasmDelta.redraw();
+      if (!records[0].keyframe || !records[1].keyframe || fetches !== before + 1) throw new Error('Keyframe request failed');
+    }
+  }
+  if (!changedTiles) throw new Error('No changed delta tiles were emitted');
+  jsDelta.step(); wasmDelta.step();
+  const allocationDuringFrame = module._malloc(module.HEAPU8.length + 1);
+  if (!allocationDuringFrame) throw new Error('WASM memory growth failed');
+  module._free(allocationDuringFrame);
+  jsDelta.redraw(); wasmDelta.redraw();
+  if (JSON.stringify(records[0]) !== JSON.stringify(records[1])) throw new Error('Delta mismatch after memory growth');
+  jsDelta.setFrameMode('full'); wasmDelta.setFrameMode('full');
+  jsDelta.redraw(); wasmDelta.redraw();
+  if (!records[0].keyframe || !records[1].keyframe) throw new Error('Full frame mode failed');
+  jsDelta.dispose(); wasmDelta.dispose();
+
+  const badBankRom = new Uint8Array(16 + 32768);
+  badBankRom.set([0x4e, 0x45, 0x53, 0x1a, 2, 0, 0x10]);
+  let pos = 16 + 16384;
+  for (const [address, bits] of [[0x8000, [0, 0, 0, 0, 0]], [0xe000, [0, 1, 1, 1, 0]]] as const) {
+    for (const bit of bits) {
+      badBankRom.set([0xa9, bit, 0x8d, address & 0xff, address >>> 8], pos);
+      pos += 5;
+    }
+  }
+  badBankRom.set([0, 0xc0], badBankRom.length - 4);
+  const broken = new WasmNes(module);
+  if (!broken.loadRom(badBankRom.buffer)) throw new Error('Cannot load exception test ROM');
+  let diagnostic = '';
+  try { broken.step(); } catch (error) { diagnostic = error instanceof Error ? error.message : String(error); }
+  if (!diagnostic.includes('invalid cartridge PRG bank')) throw new Error(`Missing WASM exception diagnostic: ${diagnostic}`);
+  broken.dispose();
 
   const rom = new Uint8Array(16 + 16384);
   rom.set([0x4e, 0x45, 0x53, 0x1a, 1, 0, 2]);
@@ -114,5 +223,6 @@ if (process.argv.includes('--benchmark')) {
   try { second.importSave(saved.subarray(1)); } catch { rejected = true; }
   if (!rejected) throw new Error('Invalid WASM save size was accepted');
   second.dispose();
-  console.log(`WASM frame/audio differential passed (${roms.length} ROMs, 180 frames each); save roundtrip passed.`);
+  console.log(`${variant}: WASM frame/audio and delta differential passed (${roms.length} ROMs, 180 frames each); save roundtrip passed.`);
+ }
 }

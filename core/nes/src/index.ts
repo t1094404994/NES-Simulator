@@ -1,6 +1,6 @@
 export { Main } from './main';
 export { Nes, NES_WIDTH, NES_HEIGHT } from './nes';
-export { WasmNes, loadWasmModule } from './wasm';
+export { WasmNes, loadWasmModule, supportsWasmExceptions } from './wasm';
 export type { WasmModule } from './wasm';
 export type { NesFrame, NesFrameTile, NesFrameMode, NesAudioFrame, NesPlayer, NesStats } from './nes';
 export { NesScreen, frameDestRect } from './screen';
