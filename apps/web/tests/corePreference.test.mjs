@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readCorePreference, writeCorePreference } from '../lib/corePreference.ts';
+import { readCorePreference, writeCorePreference, readExecutionMode, writeExecutionMode } from '../lib/corePreference.ts';
 
 test('explicit query overrides saved core and default is JS', () => {
   const storage = { getItem: () => 'wasm' };
@@ -31,4 +31,12 @@ test('storage errors are surfaced without changing history', () => {
     'https://example.test/play?core=wasm',
     'js',
   ), /storage unavailable/);
+});
+
+test('execution mode defaults to main and persists worker choice', () => {
+  assert.equal(readExecutionMode({ getItem: () => null }), 'main');
+  assert.equal(readExecutionMode({ getItem: () => 'worker' }), 'worker');
+  const writes = [];
+  writeExecutionMode({ setItem: (key, value) => writes.push([key, value]) }, 'worker');
+  assert.deepEqual(writes, [['nes-execution', 'worker']]);
 });

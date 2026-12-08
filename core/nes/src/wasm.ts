@@ -1,4 +1,5 @@
 import { NesButton } from './controller';
+import { SAMPLE_PER_FRAME, SAMPLE_PER_SEC } from './apu';
 import { CATCHUP_BUDGET_MS, catchUpLimit, FrameEncoder, type NesAudioFrame, type NesFrame, type NesFrameMode, type NesPlayer, type NesStats } from './nes';
 
 export interface WasmModule {
@@ -13,6 +14,7 @@ export interface WasmModule {
   _nes_load_rom(handle: number, data: number, size: number): number;
   _nes_set_button(handle: number, player: number, button: number, pressed: number): number;
   _nes_step_frame(handle: number): number;
+  _nes_step_frames(handle: number, count: number, audio: number, capacity: number, completed: number): number;
   _nes_get_frame(handle: number, data: number, size: number): number;
   _nes_get_audio(handle: number, data: number, count: number, rate: number): number;
   _nes_last_error(handle: number): number;
@@ -37,7 +39,7 @@ export function supportsWasmExceptions(): boolean {
 
 /** 加载 Emscripten 模块；URL 应指向同源的 nes-core.mjs。 */
 export async function loadWasmModule(url: string, wasmBinary?: Uint8Array): Promise<WasmModule> {
-  const moduleUrl = typeof window === 'undefined' ? url : new URL(url, window.location.href).href;
+  const moduleUrl = typeof globalThis.location === 'undefined' ? url : new URL(url, globalThis.location.href).href;
   const module: { default: ModuleFactory } = await import(/* webpackIgnore: true */ /* @vite-ignore */ moduleUrl);
   return module.default(wasmBinary ? { wasmBinary } : undefined);
 }
@@ -53,6 +55,7 @@ export class WasmNes {
 
   private readonly handle: number;
   private readonly scratch: number;
+  private readonly batchAudio: number;
   private readonly frame = new Uint8ClampedArray(256 * 240 * 4);
   private readonly frameEncoder = new FrameEncoder();
   private loaded = false;
@@ -69,12 +72,21 @@ export class WasmNes {
   private simCount = 0;
 
   constructor(private readonly module: WasmModule) {
+    if (typeof module._nes_step_frames !== 'function') {
+      throw new Error('WASM core is outdated; rebuild it with pnpm --filter nes-simulator build:wasm');
+    }
     this.handle = module._nes_create();
     if (!this.handle) throw new Error('Unable to allocate WASM emulator');
     this.scratch = module._malloc(12);
     if (!this.scratch) {
       module._nes_destroy(this.handle);
       throw new Error('Unable to allocate WASM scratch memory');
+    }
+    this.batchAudio = module._malloc(16 * SAMPLE_PER_FRAME * Float32Array.BYTES_PER_ELEMENT);
+    if (!this.batchAudio) {
+      module._free(this.scratch);
+      module._nes_destroy(this.handle);
+      throw new Error('Unable to allocate WASM batch audio');
     }
   }
 
@@ -163,6 +175,24 @@ export class WasmNes {
     }
   }
 
+  /** 批次内输入保持不变；音频逐帧回调，存档变更在批次结束后合并通知。 */
+  stepBatch(count: number): number {
+    if (!Number.isInteger(count) || count < 1 || count > 16) throw new RangeError('Batch size must be 1..16');
+    const status = this.module._nes_step_frames(this.handle, count, this.batchAudio, count * SAMPLE_PER_FRAME, this.scratch);
+    const completed = this.module.HEAPU32[this.scratch >>> 2];
+    if (completed) this.frameDirty = true;
+    for (let i = 0; i < completed; i += 1) {
+      const start = (this.batchAudio >>> 2) + i * SAMPLE_PER_FRAME;
+      this.onAudio?.({ sampleRate: SAMPLE_PER_SEC, samples: this.module.HEAPF32.subarray(start, start + SAMPLE_PER_FRAME) });
+    }
+    if (completed && this.hasBattery()) {
+      this.check(this.module._nes_take_save_dirty(this.handle, this.scratch), 'Checking save');
+      if (this.module.HEAPU32[this.scratch >>> 2]) this.onSaveDirty?.();
+    }
+    this.check(status, 'Stepping frames');
+    return completed;
+  }
+
   getFrameMode(): NesFrameMode {
     return this.frameEncoder.getMode();
   }
@@ -217,6 +247,7 @@ export class WasmNes {
     this.pause();
     this.disposed = true;
     this.module._free(this.scratch);
+    this.module._free(this.batchAudio);
     this.module._nes_destroy(this.handle);
     this.onFrame = null;
     this.onAudio = null;
@@ -240,9 +271,11 @@ export class WasmNes {
         const started = now;
         while (now > this.nextTime && steps < limit) {
           if (steps > 0 && performance.now() - started >= CATCHUP_BUDGET_MS) break;
-          this.nextTime += 1000 / (60 * this.speed);
-          this.step();
-          steps += 1;
+          const interval = 1000 / (60 * this.speed);
+          const count = Math.min(2, limit - steps, Math.ceil((now - this.nextTime) / interval));
+          this.stepBatch(count);
+          this.nextTime += interval * count;
+          steps += count;
         }
       }
       if (steps) this.redraw();

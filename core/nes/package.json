@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build:wasm": "make -C native wasm",
     "test:wasm": "tsx native/tests/wasm_test.ts",
+    "test:wasm-batch": "tsx native/tests/wasm_batch_test.ts",
     "bench:wasm": "tsx native/tests/wasm_test.ts --benchmark",
     "test:native": "sh native/tests/run.sh",
     "smoke:mappers": "tsx scripts/smoke-mappers.ts",

@@ -58,6 +58,16 @@ nes_status nes_set_button(nes_handle* handle, int32_t player,
  * The host is responsible for timing, presentation and audio playback.
  */
 nes_status nes_step_frame(nes_handle* handle);
+/*
+ * Executes 1..16 frames without accepting input between frames. Audio receives
+ * 735 samples per completed frame, in order. Capacity is measured in samples
+ * and must cover all requested frames before execution starts. On execution
+ * failure, completed reports the number of frames whose audio was written.
+ * The final frame remains available through nes_get_frame on success.
+ * Battery dirty state is accumulated until nes_take_save_dirty is called.
+ */
+nes_status nes_step_frames(nes_handle* handle, uint32_t count, float* audio,
+                           size_t capacity, uint32_t* completed);
 nes_status nes_get_frame(nes_handle* handle, const uint8_t** data, size_t* size);
 nes_status nes_get_audio(nes_handle* handle, const float** samples, size_t* count,
                          uint32_t* sample_rate);

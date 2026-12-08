@@ -52,6 +52,10 @@ export type Messages = {
   coreActive: (core: string) => string;
   coreRestart: string;
   coreSettingFailed: string;
+  execution: string;
+  executionMain: string;
+  executionWorker: string;
+  executionSettingFailed: string;
   speed: string;
   pixels: string;
   fit: string;
@@ -119,6 +123,10 @@ const zh: Messages = {
   coreActive: (core) => `当前运行：${core}`,
   coreRestart: '切换后需重新打开游戏才能生效；本地 ROM 需要重新选择。',
   coreSettingFailed: '无法保存核心设置，请检查浏览器存储权限。',
+  execution: '运行线程',
+  executionMain: '主线程',
+  executionWorker: 'Worker',
+  executionSettingFailed: '无法保存运行线程设置，请检查浏览器存储权限。',
   speed: '倍速',
   pixels: '像素',
   fit: '适应',
@@ -186,6 +194,10 @@ const en: Messages = {
   coreActive: (core) => `Currently running: ${core}`,
   coreRestart: 'Reopen the game to apply changes. Local ROMs must be selected again.',
   coreSettingFailed: 'Could not save the core setting. Check browser storage permissions.',
+  execution: 'Execution',
+  executionMain: 'Main thread',
+  executionWorker: 'Worker',
+  executionSettingFailed: 'Could not save the execution setting. Check browser storage permissions.',
   speed: 'Speed',
   pixels: 'Pixels',
   fit: 'Fit',

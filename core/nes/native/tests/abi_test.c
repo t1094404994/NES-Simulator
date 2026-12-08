@@ -129,7 +129,32 @@ static void test_dirty_protection(void) {
   nes_destroy(nes);
 }
 
+static void test_partial_batch_failure(void) {
+  uint8_t rom[16 + 32768] = {0};
+  memcpy(rom, "NES\x1a", 4);
+  rom[4] = 2;
+  rom[6] = 0x10;
+  size_t pos = 16 + 16384;
+  const uint8_t wait[] = {0xad, 0x02, 0x20, 0x10, 0xfb};
+  memcpy(rom + pos, wait, sizeof(wait));
+  pos += sizeof(wait);
+  for (int i = 0; i < 5; ++i) emit_write(rom, &pos, 0x8000, 0);
+  const uint8_t bits[] = {0, 1, 1, 1, 0};
+  for (int i = 0; i < 5; ++i) emit_write(rom, &pos, 0xe000, bits[i]);
+  rom[sizeof(rom) - 4] = 0;
+  rom[sizeof(rom) - 3] = 0xc0;
+  nes_handle* nes = nes_create();
+  assert(nes != NULL && nes_load_rom(nes, rom, sizeof(rom)) == NES_OK);
+  float audio[2 * 735];
+  uint32_t completed = 0;
+  assert(nes_step_frames(nes, 2, audio, 2 * 735, &completed) == NES_INTERNAL_ERROR);
+  assert(completed == 1);
+  assert(strstr(nes_last_error(nes), "invalid cartridge PRG bank") != NULL);
+  nes_destroy(nes);
+}
+
 int main(void) {
+  test_partial_batch_failure();
   nes_handle* nes = nes_create();
   assert(nes != NULL);
   assert(nes_set_button(nes, 1, NES_BUTTON_A, 1) == NES_OK);
@@ -155,6 +180,31 @@ int main(void) {
   assert(fclose(file) == 0);
   assert(nes_load_rom(nes, bytes, (size_t)length) == NES_OK);
   assert(nes_get_save_size(nes, &save_size) == NES_NO_BATTERY);
+
+  nes_handle* batch = nes_create();
+  assert(batch != NULL && nes_load_rom(batch, bytes, (size_t)length) == NES_OK);
+  float batch_audio[4 * 735];
+  uint32_t completed = 123;
+  assert(nes_step_frames(batch, 0, batch_audio, 4 * 735, &completed) == NES_INVALID_ARGUMENT);
+  assert(nes_step_frames(batch, 17, batch_audio, 4 * 735, &completed) == NES_INVALID_ARGUMENT);
+  assert(nes_step_frames(batch, 4, batch_audio, 4 * 735 - 1, &completed) == NES_BUFFER_TOO_SMALL);
+  assert(completed == 123);
+  assert(nes_step_frames(batch, 4, batch_audio, 4 * 735, &completed) == NES_OK && completed == 4);
+  for (int i = 0; i < 4; ++i) {
+    const float* samples = NULL;
+    size_t count = 0;
+    uint32_t rate = 0;
+    assert(nes_step_frame(nes) == NES_OK);
+    assert(nes_get_audio(nes, &samples, &count, &rate) == NES_OK && count == 735 && rate == 44100);
+    assert(memcmp(samples, batch_audio + i * 735, count * sizeof(float)) == 0);
+  }
+  const uint8_t* single_frame = NULL;
+  const uint8_t* batch_frame = NULL;
+  size_t single_size = 0, batch_size = 0;
+  assert(nes_get_frame(nes, &single_frame, &single_size) == NES_OK);
+  assert(nes_get_frame(batch, &batch_frame, &batch_size) == NES_OK);
+  assert(single_size == batch_size && memcmp(single_frame, batch_frame, single_size) == 0);
+  nes_destroy(batch);
 
   bytes[6] |= 0x02;
   assert(nes_load_rom(nes, bytes, (size_t)length) == NES_OK);

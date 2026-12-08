@@ -6,6 +6,7 @@
 #include "system_bus.h"
 
 #include <array>
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <new>
@@ -136,6 +137,23 @@ nes_status nes_step_frame(nes_handle* handle) {
     std::snprintf(handle->error.data(), handle->error.size(), "%s", error.what());
     return NES_INTERNAL_ERROR;
   }
+}
+
+nes_status nes_step_frames(nes_handle* handle, uint32_t count, float* audio,
+                           size_t capacity, uint32_t* completed) {
+  if (handle == nullptr || audio == nullptr || completed == nullptr || count == 0 || count > 16) {
+    return NES_INVALID_ARGUMENT;
+  }
+  if (capacity < static_cast<size_t>(count) * nes::Apu::samplesPerFrame) return NES_BUFFER_TOO_SMALL;
+  *completed = 0;
+  for (uint32_t i = 0; i < count; ++i) {
+    const auto status = nes_step_frame(handle);
+    if (status != NES_OK) return status;
+    const auto& samples = handle->apu.samples();
+    std::copy(samples.begin(), samples.end(), audio + static_cast<size_t>(i) * samples.size());
+    ++*completed;
+  }
+  return NES_OK;
 }
 
 nes_status nes_get_frame(nes_handle* handle, const uint8_t** data, size_t* size) {

@@ -58,11 +58,16 @@ if (process.argv.includes('--benchmark')) {
     const rom = readRom(name);
     for (const interval of [1, 16]) {
       const results: Record<string, number[]> = { js: [], ...Object.fromEntries(Object.keys(modules).map((key) => [key, []])) };
+      if (interval === 16) {
+        for (const key of Object.keys(modules)) results[`${key}-batch`] = [];
+      }
       for (let run = 0; run < 5; run += 1) {
         const kinds = Object.keys(results);
         if (run % 2) kinds.reverse();
         for (const kind of kinds) {
-          const nes = kind === 'js' ? new Nes() : new WasmNes(modules[kind]);
+          const batch = kind.endsWith('-batch');
+          const moduleName = batch ? kind.slice(0, -6) : kind;
+          const nes = kind === 'js' ? new Nes() : new WasmNes(modules[moduleName]);
           setup(nes, rom);
           nes.setFrameMode(interval === 1 ? 'full' : 'delta');
           nes.onFrame = () => {};
@@ -71,8 +76,12 @@ if (process.argv.includes('--benchmark')) {
             buttons(nes, frame); nes.step(); if (frame % interval === 0) nes.redraw();
           }
           const start = performance.now();
-          for (let frame = 0; frame < 180; frame += 1) {
-            nes.step(); if (frame % interval === interval - 1 || frame === 179) nes.redraw();
+          for (let frame = 0; frame < 180;) {
+            const count = batch ? Math.min(2, 180 - frame) : 1;
+            if (batch && nes instanceof WasmNes) nes.stepBatch(count);
+            else nes.step();
+            frame += count;
+            if (frame % interval === 0 || frame === 180) nes.redraw();
           }
           results[kind].push(performance.now() - start);
           nes.dispose();
@@ -95,6 +104,25 @@ if (process.argv.includes('--benchmark')) {
  const overHalf = encoder.encode(pixels);
  if (!overHalf.keyframe || overHalf.tiles.length !== 0) throw new Error('Large delta did not become a keyframe');
  for (const [variant, module] of Object.entries(modules)) {
+  for (const count of [1, 2, 16]) {
+    const single = new WasmNes(module);
+    const batched = new WasmNes(module);
+    const rom = readRom(roms[0]);
+    setup(single, rom); setup(batched, rom);
+    const singleAudio: number[] = [], batchAudio: number[] = [];
+    single.onAudio = (value) => singleAudio.push(hash(new Uint32Array(value.samples.buffer, value.samples.byteOffset, value.samples.length)));
+    batched.onAudio = (value) => batchAudio.push(hash(new Uint32Array(value.samples.buffer, value.samples.byteOffset, value.samples.length)));
+    let singleFrame = 0, batchFrame = 0;
+    single.onFrame = (value) => { singleFrame = hash(value.rgba); };
+    batched.onFrame = (value) => { batchFrame = hash(value.rgba); };
+    for (let i = 0; i < count; i += 1) single.step();
+    if (batched.stepBatch(count) !== count) throw new Error('Wrong batch completion count');
+    single.redraw(); batched.redraw();
+    if (singleFrame !== batchFrame || JSON.stringify(singleAudio) !== JSON.stringify(batchAudio)) {
+      throw new Error(`Batch frame/audio mismatch (${variant}, ${count} frames)`);
+    }
+    single.dispose(); batched.dispose();
+  }
   for (const name of roms) {
     const js = new Nes();
     const wasm = new WasmNes(module);
@@ -196,6 +224,20 @@ if (process.argv.includes('--benchmark')) {
   try { broken.step(); } catch (error) { diagnostic = error instanceof Error ? error.message : String(error); }
   if (!diagnostic.includes('invalid cartridge PRG bank')) throw new Error(`Missing WASM exception diagnostic: ${diagnostic}`);
   broken.dispose();
+  const delayed = badBankRom.slice();
+  delayed.copyWithin(16 + 16384 + 5, 16 + 16384, pos);
+  delayed.set([0xad, 0x02, 0x20, 0x10, 0xfb], 16 + 16384);
+  const handle = module._nes_create();
+  const romPointer = module._malloc(delayed.length);
+  const audioPointer = module._malloc(2 * 735 * 4);
+  const completedPointer = module._malloc(4);
+  if (!handle || !romPointer || !audioPointer || !completedPointer) throw new Error('Batch test allocation failed');
+  module.HEAPU8.set(delayed, romPointer);
+  if (module._nes_load_rom(handle, romPointer, delayed.length) !== 0) throw new Error('Cannot load partial failure ROM');
+  const batchStatus = module._nes_step_frames(handle, 2, audioPointer, 2 * 735, completedPointer);
+  const completed = module.HEAPU32[completedPointer >>> 2];
+  if (batchStatus !== 9 || completed !== 1) throw new Error(`Partial batch failure: status ${batchStatus}, completed ${completed}`);
+  module._free(completedPointer); module._free(audioPointer); module._free(romPointer); module._nes_destroy(handle);
 
   const rom = new Uint8Array(16 + 16384);
   rom.set([0x4e, 0x45, 0x53, 0x1a, 1, 0, 2]);

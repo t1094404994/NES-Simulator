@@ -24,7 +24,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useI18n } from '@/app/providers';
 import { deleteBattery, readBattery, writeBattery } from '@/lib/batterySave';
-import { readCorePreference, writeCorePreference, type CoreKind } from '@/lib/corePreference';
+import { readCorePreference, writeCorePreference, readExecutionMode, writeExecutionMode, type CoreKind, type ExecutionMode } from '@/lib/corePreference';
+import { WorkerNes } from '@/lib/workerNes';
 import { localePath, translateError } from '@/lib/i18n';
 import { LanguageSwitch } from './SiteHeader';
 import { Drawer, useDrawerContainer } from './Drawer';
@@ -90,7 +91,7 @@ const CORE_LABEL: Record<CoreKind, string> = { js: 'JavaScript', wasm: 'WebAssem
 
 export function Emulator(props: EmulatorProps) {
   const { m } = useI18n();
-  const [core, setCore] = useState<'loading' | 'js' | WasmModule>('loading');
+  const [configuration, setConfiguration] = useState<{ core: CoreKind; mode: ExecutionMode; module: WasmModule | null } | null>(null);
   const [loadError, setLoadError] = useState('');
   const onErrorRef = useRef(props.onError);
   onErrorRef.current = props.onError;
@@ -98,20 +99,22 @@ export function Emulator(props: EmulatorProps) {
   useEffect(() => {
     let cancelled = false;
     let selected: CoreKind;
+    let mode: ExecutionMode;
     try {
       selected = readCorePreference(window.localStorage, window.location.search);
+      mode = readExecutionMode(window.localStorage);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Cannot read core setting';
       if (onErrorRef.current) onErrorRef.current(message);
       else setLoadError(message);
       return;
     }
-    if (selected === 'js') {
-      setCore('js');
+    if (selected === 'js' || mode === 'worker') {
+      setConfiguration({ core: selected, mode, module: null });
     } else {
       const url = supportsWasmExceptions() ? '/nes/nes-core-eh.mjs' : '/nes/nes-core.mjs';
       void loadWasmModule(url).then((module) => {
-        if (!cancelled) setCore(module);
+        if (!cancelled) setConfiguration({ core: selected, mode, module });
       }).catch((error: unknown) => {
         if (cancelled) return;
         const message = error instanceof Error ? error.message : 'WASM initialization failed';
@@ -123,8 +126,8 @@ export function Emulator(props: EmulatorProps) {
   }, []);
 
   if (loadError) return <Text color="red">{loadError}</Text>;
-  if (core === 'loading') return <Text>{m.loading}</Text>;
-  return <EmulatorPlayer {...props} wasmModule={core === 'js' ? null : core} />;
+  if (!configuration) return <Text>{m.loading}</Text>;
+  return <EmulatorPlayer {...props} configuration={configuration} />;
 }
 
 function EmulatorPlayer({
@@ -132,12 +135,12 @@ function EmulatorPlayer({
   title,
   coverUrl,
   onError,
-  wasmModule,
-}: EmulatorProps & { wasmModule: WasmModule | null }) {
+  configuration,
+}: EmulatorProps & { configuration: { core: CoreKind; mode: ExecutionMode; module: WasmModule | null } }) {
   const { locale, m } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const nesRef = useRef<Nes | WasmNes | null>(null);
+  const nesRef = useRef<Nes | WasmNes | WorkerNes | null>(null);
   const screenRef = useRef<NesPresenter | null>(null);
   const audioRef = useRef<NesAudioOut | null>(null);
   const drawRef = useRef<(frame: NesFrame) => void>(() => {});
@@ -146,6 +149,7 @@ function EmulatorPlayer({
   const [menuOpen, setMenuOpen] = useState(false);
   const [paused, setPaused] = useState(true);
   const [started, setStarted] = useState(false);
+  const [ready, setReady] = useState(false);
   const [speed, setSpeed] = useState('1');
   const [scale, setScale] = useState('fit');
   const [aspect, setAspect] = useState<NesAspect>('16:9');
@@ -155,11 +159,14 @@ function EmulatorPlayer({
   const [debug, setDebug] = useState(false);
   const [battery, setBattery] = useState(false);
   const [stats, setStats] = useState({ presentFps: 0, simFps: 0 });
-  const activeCore: CoreKind = wasmModule ? 'wasm' : 'js';
+  const activeCore = configuration.core;
   const [selectedCore, setSelectedCore] = useState<CoreKind>(activeCore);
+  const [selectedMode, setSelectedMode] = useState<ExecutionMode>(configuration.mode);
   const [coreError, setCoreError] = useState(false);
+  const [modeError, setModeError] = useState(false);
   const debugRef = useRef(debug);
   const flushSaveRef = useRef<() => void>(() => {});
+  const discardSaveRef = useRef<() => void>(() => {});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   debugRef.current = debug;
   const speedRef = useRef(speed);
@@ -191,8 +198,18 @@ function EmulatorPlayer({
 
   useEffect(() => {
     const audio = new NesAudioOut();
-    const nes = wasmModule ? new WasmNes(wasmModule) : new Nes();
-    if (nes instanceof WasmNes) {
+    let nes: Nes | WasmNes | WorkerNes;
+    try {
+      nes = configuration.mode === 'worker' ? new WorkerNes(configuration.core)
+        : configuration.module ? new WasmNes(configuration.module) : new Nes();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Worker initialization failed';
+      if (onErrorRef.current) onErrorRef.current(message);
+      else setError(message);
+      audio.dispose();
+      return;
+    }
+    if (nes instanceof WasmNes || nes instanceof WorkerNes) {
       nes.onError = (err) => {
         audio.pause();
         setPaused(true);
@@ -212,27 +229,10 @@ function EmulatorPlayer({
     nes.setDebug(debugRef.current);
     nes.setSpeed(Number(speedRef.current));
     audio.setSpeed(Number(speedRef.current));
-    try {
-      if (!nes.loadRom(rom.slice(0))) {
-        const message = 'UNRECOGNIZED_ROM';
-        if (onErrorRef.current) {
-          onErrorRef.current(message);
-        } else {
-          setError(message);
-        }
-      }
-    } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'LOAD_FAILED';
-      if (onErrorRef.current) {
-        onErrorRef.current(message);
-      } else {
-        setError(message);
-      }
-    }
     audioRef.current = audio;
     nesRef.current = nes;
     const saveKey = romSaveKey(rom);
-    setBattery(nes.hasBattery());
+    let cancelled = false;
     let pending: Uint8Array | null = null;
     const flushSave = () => {
       if (!pending) {
@@ -244,9 +244,14 @@ function EmulatorPlayer({
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      void writeBattery(saveKey, bytes);
+      void writeBattery(saveKey, bytes).catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : 'Save failed';
+        if (onErrorRef.current) onErrorRef.current(message);
+        else setError(message);
+      });
     };
     flushSaveRef.current = flushSave;
+    discardSaveRef.current = () => { pending = null; };
     nes.onSaveDirty = () => {
       const bytes = nes.exportSave();
       if (!bytes) {
@@ -258,20 +263,25 @@ function EmulatorPlayer({
       }
       saveTimerRef.current = setTimeout(flushSave, 500);
     };
-    if (nes.hasBattery()) {
-      void readBattery(saveKey).then((saved) => {
-        if (saved && nesRef.current === nes) {
-          nes.importSave(saved);
+    void (async () => {
+      try {
+        const ok = await nes.loadRom(rom.slice(0));
+        if (cancelled) return;
+        if (!ok) throw new Error('UNRECOGNIZED_ROM');
+        setBattery(nes.hasBattery());
+        if (nes.hasBattery()) {
+          const saved = await readBattery(saveKey);
+          if (saved && !cancelled) nes.importSave(saved);
         }
-      }).catch((err: unknown) => {
-        if (nes instanceof WasmNes && nesRef.current === nes) {
-          const message = err instanceof Error ? err.message : 'LOAD_FAILED';
-          if (onErrorRef.current) onErrorRef.current(message);
-          else setError(message);
-        }
-      });
-    }
-    const onHide = () => flushSave();
+        if (!cancelled) { nes.requestKeyframe(); nes.redraw(); setReady(true); }
+      } catch (err) {
+        if (cancelled) return;
+        const message = err instanceof Error && err.message ? err.message : 'LOAD_FAILED';
+        if (onErrorRef.current) onErrorRef.current(message);
+        else setError(message);
+      }
+    })();
+    const onHide = () => { if (nes instanceof WorkerNes) nes.snapshot(); flushSave(); };
     window.addEventListener('pagehide', onHide);
 
     const onKey = (event: KeyboardEvent) => {
@@ -301,19 +311,30 @@ function EmulatorPlayer({
     window.addEventListener('keyup', onKey);
 
     return () => {
+      cancelled = true;
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
       window.removeEventListener('pagehide', onHide);
       flushSave();
       flushSaveRef.current = () => {};
-      nes.dispose();
+      discardSaveRef.current = () => {};
+      if (nes instanceof WorkerNes) {
+        void nes.finish().then((save) => {
+          if (save) return writeBattery(saveKey, save);
+        }).catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : 'Save failed';
+          if (onErrorRef.current) onErrorRef.current(message);
+          else console.error(message);
+        });
+      } else nes.dispose();
       audio.dispose();
       nesRef.current = null;
       audioRef.current = null;
       setStarted(false);
       setPaused(true);
+      setReady(false);
     };
-  }, [rom, wasmModule]);
+  }, [rom, configuration]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -386,15 +407,31 @@ function EmulatorPlayer({
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    flushSaveRef.current = () => {};
+    discardSaveRef.current();
+    const resume = started && !paused;
+    setReady(false);
+    nes.pause();
+    audioRef.current?.pause();
+    if (nes instanceof WorkerNes) nes.beginReset();
     const key = romSaveKey(rom);
-    void deleteBattery(key).finally(() => {
+    void deleteBattery(key).then(async () => {
       if (nesRef.current !== nes) {
         return;
       }
-      nes.loadRom(rom.slice(0));
+      if (!await nes.loadRom(rom.slice(0))) throw new Error('UNRECOGNIZED_ROM');
+      if (nesRef.current !== nes) return;
       nes.requestKeyframe();
       nes.redraw();
+      setReady(true);
+      if (resume) {
+        audioRef.current?.resume();
+        nes.start();
+      }
+    }).catch((err: unknown) => {
+      setPaused(true);
+      const message = err instanceof Error ? err.message : 'LOAD_FAILED';
+      if (onErrorRef.current) onErrorRef.current(message);
+      else setError(message);
     });
   }
 
@@ -419,10 +456,19 @@ function EmulatorPlayer({
     }
   }
 
+  function applyMode(value: string) {
+    if (value !== 'main' && value !== 'worker') { setModeError(true); return; }
+    try {
+      writeExecutionMode(window.localStorage, value);
+      setSelectedMode(value);
+      setModeError(false);
+    } catch { setModeError(true); }
+  }
+
   function begin() {
     const audio = audioRef.current;
     const nes = nesRef.current;
-    if (!audio || !nes) {
+    if (!audio || !nes || !ready) {
       return;
     }
     audio.unlock();
@@ -476,7 +522,7 @@ function EmulatorPlayer({
             </div>
           ) : started ? null : (
             <div className="stage-overlay">
-              <Button size="3" onClick={begin}>{m.start}</Button>
+              <Button size="3" disabled={!ready} onClick={begin}>{m.start}</Button>
             </div>
           )}
         </>
@@ -490,12 +536,12 @@ function EmulatorPlayer({
       >
         <LanguageSwitch />
         {error ? <Text color="red">{translateError(error, m)}</Text> : null}
-        <Button onClick={togglePause}>{pauseLabel}</Button>
+        <Button disabled={!ready} onClick={togglePause}>{pauseLabel}</Button>
         <Button variant={debug ? 'solid' : 'soft'} onClick={() => setDebug((on) => !on)}>
           {debug ? m.debugOn : m.debugOff}
         </Button>
         {battery ? (
-          <Button variant="soft" color="gray" onClick={clearSave}>{m.clearSave}</Button>
+          <Button variant="soft" color="gray" disabled={!ready} onClick={clearSave}>{m.clearSave}</Button>
         ) : null}
         <Flex direction="column" gap="1">
           <Text size="2" color="gray">{m.core}</Text>
@@ -509,6 +555,19 @@ function EmulatorPlayer({
           <Text size="1" color="gray">{m.coreActive(CORE_LABEL[activeCore])}</Text>
           <Text size="1" color={selectedCore === activeCore ? 'gray' : 'orange'}>{m.coreRestart}</Text>
           {coreError ? <Text size="1" color="red">{m.coreSettingFailed}</Text> : null}
+        </Flex>
+        <Flex direction="column" gap="1">
+          <Text size="2" color="gray">{m.execution}</Text>
+          <Select.Root value={selectedMode} onValueChange={applyMode}>
+            <Select.Trigger aria-label={m.execution} style={{ width: '100%' }} />
+            <MenuSelect>
+              <Select.Item value="main">{m.executionMain}</Select.Item>
+              <Select.Item value="worker">{m.executionWorker}</Select.Item>
+            </MenuSelect>
+          </Select.Root>
+          <Text size="1" color="gray">{m.coreActive(configuration.mode === 'worker' ? m.executionWorker : m.executionMain)}</Text>
+          <Text size="1" color={selectedMode === configuration.mode ? 'gray' : 'orange'}>{m.coreRestart}</Text>
+          {modeError ? <Text size="1" color="red">{m.executionSettingFailed}</Text> : null}
         </Flex>
         <Flex direction="column" gap="1">
           <Text size="2" color="gray">{m.speed}</Text>

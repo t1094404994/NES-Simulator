@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "next dev",
     "test:core-preference": "node --test tests/corePreference.test.mjs",
+    "test:worker": "node --test tests/workerNes.test.mjs",
     "build": "next build",
     "start": "next start"
   },

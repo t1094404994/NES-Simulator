@@ -49,15 +49,21 @@ Emscripten WASM 核心：
    重新打开游戏后生效（本地 ROM 需重新选择）。首次默认使用 JS。
    URL 的 `?core=wasm` 或 `?core=js` 可临时覆盖保存的选择；在设置中切换会移除该参数。
    WASM 初始化失败会显示错误，不会静默切换核心。
+   游戏设置中的“运行线程”可选择主线程或 Worker，默认主线程；更改后重新打开游戏生效，
+   两种核心均可使用 Worker。Worker 模拟与主线程绘制和音频分离，不依赖 SharedArrayBuffer。
+   高倍速下 WASM 每批最多执行两帧并保留逐帧音频；批次间处理输入及时间预算。
+   Worker 消息队列限制为一次在途刷新，渲染器切换时补关键帧。
 3. 运行 `pnpm --filter nes-simulator test:wasm`，比较两种 WASM 构建与 JS 在 21 款现有 ROM
    各 180 帧的完整画面和音频，并测试增量帧、异常诊断及存档往返。
+   批量 C ABI 为 `nes_step_frames`：最多 16 帧，输出逐帧音频和已完成帧数，存档变更合并；
+   批次内输入保持不变，单帧接口保持可用。完整缓冲区和错误语义见头文件。
 
 性能对比：运行 `pnpm dev` 后打开 playground 的 `/benchmark.html`，选择本地 ROM。
 两种核心交替测试，各预热 60 帧，再测 180 帧，重复 5 次取中位数；包括整帧拷贝和
 音频回调，分别测试每帧提交整帧以及每 16 帧提交增量；不包括渲染、播放、加载和编译，
 测试期间不输入按键。WASM 和 JS 均默认按上一次提交画面生成瓦片增量，高倍速时 WASM
 仅在提交画面时读取并拷贝最终帧。浏览器内文件不会上传。也可运行
-`pnpm --filter nes-simulator bench:wasm` 测试 Node.js（预热期间发送固定按键，并比较两种 WASM 构建），
+`pnpm --filter nes-simulator bench:wasm` 测试 Node.js（预热期间发送固定按键，并比较两种 WASM 构建及两帧批处理），
 结果不能直接当作浏览器性能。
 WASM 使用 `-O3 -flto`。本机 Apple M4、Node 24.12 的 180 帧 WASM 中位耗时，
 相比原 `-O2` 构建分别为：SuperMarioBros 430.7→359.6 ms、Jackal 363.0→272.1 ms、
