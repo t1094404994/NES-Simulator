@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { deepStrictEqual } from 'node:assert/strict';
 import { CartridgeReader } from '../../src/cartridge';
 import { Cpu } from '../../src/cpu';
 import { CpuBus } from '../../src/cpuBus';
@@ -111,3 +112,47 @@ for (let mode = 0; mode < 3; mode += 1) {
 }
 if (line !== actual.length) throw new Error('Unexpected native PPU test output');
 console.log(`PPU differential tests passed (${line} frame/timing checkpoints).`);
+
+class RecordingCpu extends Cpu {
+  nmis: number[] = [];
+  override requestNmi(delayInstructions = 0): void { this.nmis.push(delayInstructions); }
+}
+
+const fastCpu = new RecordingCpu();
+const slowCpu = new RecordingCpu();
+const fastPpu = new Ppu();
+const slowPpu = new Ppu();
+fastPpu.setCpu(fastCpu);
+slowPpu.setCpu(slowCpu);
+for (let scanline = 240; scanline <= 260; scanline += 1) {
+  for (let cycle = 0; cycle <= 340; cycle += 1) {
+    for (const pendingNmi of [false, true]) {
+      for (const [ppu, cpu] of [[fastPpu, fastCpu], [slowPpu, slowCpu]] as const) {
+        ppu.reset();
+        cpu.nmis = [];
+        ppu.writeCtrl(0x80);
+        if (pendingNmi) {
+          ppu.scanline = 241;
+          ppu.cycle = 1;
+          ppu.step();
+        }
+        ppu.scanline = scanline;
+        ppu.cycle = cycle;
+        ppu.evenFrame = cycle % 2 === 0;
+      }
+      fastPpu.runDots(3);
+      for (let dot = 0; dot < 3; dot += 1) slowPpu.step();
+      const state = (ppu: Ppu, cpu: RecordingCpu) => [
+        ppu.scanline, ppu.cycle, ppu.evenFrame, ppu.frameDx, ppu.frameFinished,
+        ppu.regStatus.getData(), ppu.dataAddress.getData(), cpu.nmis,
+      ];
+      deepStrictEqual(state(fastPpu, fastCpu), state(slowPpu, slowCpu),
+        `vblank runDots mismatch at ${scanline}:${cycle}, pending NMI=${pendingNmi}`);
+      fastPpu.runDots(3);
+      for (let dot = 0; dot < 3; dot += 1) slowPpu.step();
+      deepStrictEqual(state(fastPpu, fastCpu), state(slowPpu, slowCpu),
+        `vblank runDots follow-up mismatch at ${scanline}:${cycle}, pending NMI=${pendingNmi}`);
+    }
+  }
+}
+console.log('PPU vblank fast path matches individual dots at every boundary and with pending NMI.');

@@ -569,6 +569,11 @@ export class Ppu{
   }
 
   public runDots(count:number):void{
+    // No PPU events occur on these vblank dots; keep scanline boundaries and pending NMI on the normal path.
+    if(count===3&&this.scanline>=242&&this.scanline<=260&&this.cycle<=337&&this.nmiDelayDots===0){
+      this.cycle+=3;
+      return;
+    }
     for(let i=0;i<count;i++) this.step();
   }
 
