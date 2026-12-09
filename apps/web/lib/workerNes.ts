@@ -19,7 +19,6 @@ export class WorkerNes {
   private paused = true;
   private closing = false;
   private resetting = false;
-  private pending = false;
   private redrawPending = false;
   private keyframePending = false;
   private generation = 0;
@@ -31,6 +30,8 @@ export class WorkerNes {
   private statsStart = 0;
   private presentCount = 0;
   private simCount = 0;
+  private latestFrameAvailable = false;
+  private latestSteps = 0;
   private loadResolve: ((ok: boolean) => void) | null = null;
   private loadReject: ((error: Error) => void) | null = null;
   private disposeResolve: ((save: Uint8Array | null) => void) | null = null;
@@ -85,7 +86,6 @@ export class WorkerNes {
       }
       return;
     }
-    this.pending = false;
     if (this.closing) return;
     if (!this.paused && this.tickAudioGeneration === this.audioGeneration && message.audio.length) {
       this.onAudio?.({ sampleRate: 44100, samples: message.audio });
@@ -94,31 +94,14 @@ export class WorkerNes {
       this.save = message.save;
       this.onSaveDirty?.();
     }
-    if (message.frame && this.tickGeneration === this.generation) {
-      try { this.emitFrame(message.frame); } catch (error) {
-        this.fail(error instanceof Error ? error : new Error(String(error)));
-        return;
-      }
+    if (message.frame && (message.generation ?? this.tickGeneration) === this.generation) {
+      this.applyFrame(message.frame);
+      this.latestFrameAvailable = true;
     }
-    else if (!message.frame) this.onPresent?.();
-    if (this.debug) {
-      const now = performance.now();
-      if (!this.statsStart) this.statsStart = now;
-      else {
-        this.presentCount += 1;
-        this.simCount += message.steps;
-        const elapsed = now - this.statsStart;
-        if (elapsed >= 500) {
-          this.onStats?.({ presentFps: this.presentCount * 1000 / elapsed, simFps: this.simCount * 1000 / elapsed });
-          this.statsStart = now;
-          this.presentCount = this.simCount = 0;
-        }
-      }
-    }
-    if (this.redrawPending || this.keyframePending) this.requestTick(false);
+    this.latestSteps += message.steps;
   }
 
-  private emitFrame(frame: WorkerFrame): void {
+  private applyFrame(frame: WorkerFrame): void {
     if (frame.keyframe) {
       if (!frame.rgba || frame.rgba.length !== this.rgba.length) throw new Error('Invalid Worker frame');
       this.rgba.set(frame.rgba);
@@ -129,21 +112,60 @@ export class WorkerNes {
         }
       }
     }
-    this.onFrame?.({ width: 256, height: 240, rgba: this.rgba, keyframe: frame.keyframe, tiles: frame.tiles });
+  }
+
+  private emitLatestFrame(): void {
+    this.onFrame?.({
+      width: 256,
+      height: 240,
+      rgba: this.rgba,
+      keyframe: true,
+      tiles: [],
+    });
   }
 
   private requestTick(advance: boolean): void {
-    if (!this.loaded || this.pending || this.closing) return;
-    this.pending = true;
+    if (!this.loaded || this.closing) return;
     this.tickGeneration = this.generation;
     this.tickAudioGeneration = this.audioGeneration;
-    this.send({ type: 'tick', advance, redraw: this.redrawPending, keyframe: this.keyframePending });
+    this.send({
+      type: 'tick',
+      advance,
+      redraw: this.redrawPending,
+      keyframe: this.keyframePending,
+      generation: this.generation,
+    });
     this.redrawPending = this.keyframePending = false;
   }
 
   private enterFrame = (): void => {
     if (this.paused || this.closing) return;
-    this.requestTick(true);
+    if (this.latestFrameAvailable) {
+      try {
+        this.emitLatestFrame();
+        this.latestFrameAvailable = false;
+        this.presentCount += 1;
+      } catch (error) {
+        this.fail(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+    } else {
+      this.onPresent?.();
+    }
+    if (this.debug) {
+      const now = performance.now();
+      if (!this.statsStart) this.statsStart = now;
+      else {
+        this.simCount += this.latestSteps;
+        this.latestSteps = 0;
+        const elapsed = now - this.statsStart;
+        if (elapsed >= 500) {
+          this.onStats?.({ presentFps: this.presentCount * 1000 / elapsed, simFps: this.simCount * 1000 / elapsed });
+          this.statsStart = now;
+          this.presentCount = this.simCount = 0;
+        }
+      }
+    }
     this.animation = requestAnimationFrame(this.enterFrame);
   };
 
@@ -151,6 +173,8 @@ export class WorkerNes {
     if (this.loadResolve) return Promise.reject(new Error('Worker ROM load already pending'));
     this.loaded = false;
     this.generation += 1;
+    this.latestFrameAvailable = false;
+    this.latestSteps = 0;
     return new Promise((resolve, reject) => {
       this.loadResolve = resolve;
       this.loadReject = reject;
@@ -167,13 +191,18 @@ export class WorkerNes {
   }
   setButton(player: NesPlayer, button: NesButton, pressed: boolean): void { this.send({ type: 'button', player, button, pressed }); }
   setSpeed(speed: number): void { this.send({ type: 'speed', speed }); }
+  setAudioEnabled(enabled: boolean): void { this.send({ type: 'audio', enabled }); }
   setDebug(debug: boolean): void { this.debug = debug; this.statsStart = this.presentCount = this.simCount = 0; }
   requestKeyframe(): void { this.generation += 1; this.keyframePending = true; }
   redraw(): void { this.redrawPending = true; this.requestTick(false); }
   start(): void {
     if (!this.loaded || !this.paused || this.closing) return;
     this.paused = false;
-    this.send({ type: 'start' });
+    this.tickGeneration = this.generation;
+    this.tickAudioGeneration = this.audioGeneration;
+    this.send({ type: 'start', generation: this.generation });
+    this.latestFrameAvailable = false;
+    this.latestSteps = 0;
     this.enterFrame();
   }
   pause(): void {

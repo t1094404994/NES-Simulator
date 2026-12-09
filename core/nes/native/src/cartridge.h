@@ -28,6 +28,7 @@ public:
   nes_status exportSave(std::uint8_t* data, std::size_t capacity) const;
   nes_status importSave(const std::uint8_t* data, std::size_t size);
   bool hasBattery() const { return battery_; }
+  std::uint8_t mapperNumber() const { return mapper_; }
   bool isMmc3() const { return mapper_ == 4 || mapper_ == 74 || mapper_ == 118; }
   bool hasRam() const { return mapper_ == 0 || mapper_ == 1 || mapper_ == 69 || isMmc3(); }
   bool routes6000() const {

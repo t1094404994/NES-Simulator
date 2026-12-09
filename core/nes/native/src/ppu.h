@@ -24,6 +24,7 @@ public:
   void writeData(std::uint8_t value);
   std::uint8_t readData();
   void oamDma(const std::array<std::uint8_t, 256>& page);
+  void setOutputPixels(bool enabled) { outputPixels_ = enabled; }
 
   int scanline() const { return scanline_; }
   int dot() const { return dot_; }
@@ -38,6 +39,7 @@ private:
   void fetchBackground();
   void refreshSprites(int y);
   void renderPixel(int x, int y);
+  unsigned spriteZeroLimit() const;
   void incrementY();
   void copyHorizontal();
   void copyVertical();
@@ -74,6 +76,7 @@ private:
   bool evenFrame_ = true;
   bool suppressVblank_ = false;
   bool bgValid_ = false;
+  bool outputPixels_ = true;
   std::uint64_t renderEpoch_ = 0;
   std::uint64_t oamEpoch_ = 0;
   std::uint64_t bgRenderEpoch_ = 0;

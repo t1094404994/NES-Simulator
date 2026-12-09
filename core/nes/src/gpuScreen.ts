@@ -1,5 +1,5 @@
 import { NES_HEIGHT, NES_WIDTH, type NesFrame } from './nes';
-import { frameDestRect, type NesAspect, type NesPixelScale, type NesPresenter } from './screen';
+import { frameDestRect, forEachTileRun, type NesAspect, type NesPixelScale, type NesPresenter } from './screen';
 
 const ASPECT_RATIO: Record<NesAspect, number> = {
   native: NES_WIDTH / NES_HEIGHT,
@@ -62,7 +62,7 @@ export class NesGpuScreen implements NesPresenter {
   private bindGroup: GPUBindGroup | null = null;
   private uniform: GPUBuffer | null = null;
   private uniformData = new Float32Array(8);
-  private tilePad = new Uint8Array(256 * 8);
+  private tilePad = new Uint8Array(NES_WIDTH * 8 * 4);
   private disposed = false;
   private ready: Promise<void>;
 
@@ -192,17 +192,25 @@ export class NesGpuScreen implements NesPresenter {
         { width: NES_WIDTH, height: NES_HEIGHT },
       );
     } else {
-      for (const tile of frame.tiles) {
-        for (let row = 0; row < 8; row += 1) {
-          this.tilePad.set(tile.rgba.subarray(row * 32, row * 32 + 32), row * 256);
+      forEachTileRun(frame.tiles, (start, count) => {
+        const first = frame.tiles[start];
+        const width = count * 8;
+        for (let tileIndex = 0; tileIndex < count; tileIndex += 1) {
+          const tile = frame.tiles[start + tileIndex];
+          for (let row = 0; row < 8; row += 1) {
+            this.tilePad.set(
+              tile.rgba.subarray(row * 32, row * 32 + 32),
+              (row * NES_WIDTH + tileIndex * 8) * 4,
+            );
+          }
         }
         device.queue.writeTexture(
-          { texture, origin: { x: tile.x * 8, y: tile.y * 8 } },
+          { texture, origin: { x: first.x * 8, y: first.y * 8 } },
           this.tilePad,
-          { bytesPerRow: 256, rowsPerImage: 8 },
-          { width: 8, height: 8 },
+          { bytesPerRow: NES_WIDTH * 4, rowsPerImage: 8 },
+          { width, height: 8 },
         );
-      }
+      });
     }
     this.present();
   }

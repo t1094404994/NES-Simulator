@@ -1,5 +1,5 @@
 import { NES_HEIGHT, NES_WIDTH, type NesFrame } from './nes';
-import { frameDestRect, type NesAspect, type NesPixelScale, type NesPresenter } from './screen';
+import { frameDestRect, forEachTileRun, type NesAspect, type NesPixelScale, type NesPresenter } from './screen';
 
 const ASPECT_RATIO: Record<NesAspect, number> = {
   native: NES_WIDTH / NES_HEIGHT,
@@ -50,6 +50,7 @@ function compile(gl: GL, type: number, source: string): WebGLShader {
 export class NesGlScreen implements NesPresenter {
   private aspect: NesAspect = '16:9';
   private pixelScale: NesPixelScale = 'fit';
+  private readonly tilePad = new Uint8Array(NES_WIDTH * 8 * 4);
   private gl: GL;
   private program: WebGLProgram;
   private texture: WebGLTexture;
@@ -150,19 +151,31 @@ export class NesGlScreen implements NesPresenter {
     if (frame.keyframe) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NES_WIDTH, NES_HEIGHT, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame.rgba);
     } else {
-      for (const tile of frame.tiles) {
+      forEachTileRun(frame.tiles, (start, count) => {
+        const first = frame.tiles[start];
+        const width = count * 8;
+        const pixels = this.tilePad.subarray(0, width * 8 * 4);
+        for (let tileIndex = 0; tileIndex < count; tileIndex += 1) {
+          const tile = frame.tiles[start + tileIndex];
+          for (let row = 0; row < 8; row += 1) {
+            pixels.set(
+              tile.rgba.subarray(row * 32, row * 32 + 32),
+              (row * width + tileIndex * 8) * 4,
+            );
+          }
+        }
         gl.texSubImage2D(
           gl.TEXTURE_2D,
           0,
-          tile.x * 8,
-          tile.y * 8,
-          8,
+          first.x * 8,
+          first.y * 8,
+          width,
           8,
           gl.RGBA,
           gl.UNSIGNED_BYTE,
-          tile.rgba,
+          pixels,
         );
-      }
+      });
     }
     this.present();
   }

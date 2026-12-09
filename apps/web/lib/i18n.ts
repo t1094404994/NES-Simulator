@@ -57,6 +57,8 @@ export type Messages = {
   executionWorker: string;
   executionSettingFailed: string;
   speed: string;
+  audioOn: string;
+  audioOff: string;
   pixels: string;
   fit: string;
   renderer: string;
@@ -128,6 +130,8 @@ const zh: Messages = {
   executionWorker: 'Worker',
   executionSettingFailed: '无法保存运行线程设置，请检查浏览器存储权限。',
   speed: '倍速',
+  audioOn: '声音：开',
+  audioOff: '声音：关',
   pixels: '像素',
   fit: '适应',
   renderer: '渲染',
@@ -199,6 +203,8 @@ const en: Messages = {
   executionWorker: 'Worker',
   executionSettingFailed: 'Could not save the execution setting. Check browser storage permissions.',
   speed: 'Speed',
+  audioOn: 'Audio: on',
+  audioOff: 'Audio: off',
   pixels: 'Pixels',
   fit: 'Fit',
   renderer: 'Renderer',

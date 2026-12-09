@@ -10,6 +10,8 @@ let audioCount = 0;
 let dirtySave: Uint8Array | null = null;
 let hasChanges = false;
 let frame: WorkerFrame | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let runGeneration = 0;
 
 function send(message: WorkerResponse, transfer: Transferable[] = []): void {
   postMessage(message, { transfer });
@@ -66,9 +68,11 @@ function tick(request: Extract<WorkerRequest, { type: 'tick' }>): void {
       while (now > nextTime && steps < 16) {
         if (steps && performance.now() - now >= 14) break;
         const due = Math.min(16 - steps, Math.ceil((now - nextTime) / interval));
-        const count = nes instanceof WasmNes ? Math.min(2, due) : 1;
+        const count = Math.min(due, 2);
         if (nes instanceof WasmNes) nes.stepBatch(count);
-        else nes.step();
+        else {
+          for (let i = 0; i < count; i += 1) nes.step(i + 1 === count);
+        }
         nextTime += interval * count;
         steps += count;
       }
@@ -76,8 +80,10 @@ function tick(request: Extract<WorkerRequest, { type: 'tick' }>): void {
   }
   if (request.keyframe) nes.requestKeyframe();
   if (steps || request.redraw || request.keyframe) nes.redraw();
+  if (!steps && !frame && !dirtySave && !request.redraw && !request.keyframe) return;
   const samples = audio.slice(0, audioCount);
-  const result: WorkerResponse = { type: 'tick', steps, frame, audio: samples, save: dirtySave };
+  runGeneration = request.generation;
+  const result: WorkerResponse = { type: 'tick', steps, frame, audio: samples, save: dirtySave, generation: runGeneration };
   const transfer: Transferable[] = [samples.buffer];
   if (frame) {
     const output: WorkerFrame = frame;
@@ -87,6 +93,22 @@ function tick(request: Extract<WorkerRequest, { type: 'tick' }>): void {
   if (dirtySave) transfer.push(dirtySave.buffer);
   dirtySave = null;
   send(result, transfer);
+}
+
+function scheduleTick(delay = 0): void {
+  if (!running || timer !== null) return;
+  timer = setTimeout(() => {
+    timer = null;
+    if (!running || !nes) return;
+    tick({ type: 'tick', advance: true, redraw: false, keyframe: false, generation: runGeneration });
+    scheduleTick(nextTime ? Math.max(0, Math.min(8, nextTime - performance.now())) : 0);
+  }, delay);
+}
+
+function stopTick(): void {
+  running = false;
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
 }
 
 async function handle(request: WorkerRequest): Promise<void> {
@@ -104,11 +126,18 @@ async function handle(request: WorkerRequest): Promise<void> {
   switch (request.type) {
     case 'tick': tick(request); break;
     case 'button': nes.setButton(request.player, request.button, request.pressed); break;
-    case 'start': running = true; nextTime = 0; break;
-    case 'pause': running = false; nextTime = 0; break;
+    case 'audio': nes.setAudioEnabled(request.enabled); break;
+    case 'start':
+      running = true;
+      runGeneration = request.generation;
+      nextTime = 0;
+      scheduleTick();
+      break;
+    case 'pause': stopTick(); nextTime = 0; break;
     case 'import': nes.importSave(request.bytes); break;
     case 'snapshot': send({ type: 'snapshot', save: hasChanges ? nes.exportSave() : null }); break;
     case 'dispose':
+      stopTick();
       send({ type: 'disposed', save: hasChanges ? nes.exportSave() : null });
       nes.dispose();
       nes = null;
@@ -119,7 +148,7 @@ async function handle(request: WorkerRequest): Promise<void> {
 let chain = Promise.resolve();
 addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
   chain = chain.then(() => handle(event.data)).catch((error: unknown) => {
-    running = false;
+    stopTick();
     send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
   });
 });

@@ -29,6 +29,19 @@ const TriangleWaveMap:Array<number> = [
 
 const NoisePeriodMap:Array<number> = [4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068];
 const DPCMPeriodMap:Array<number>= [428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54];
+const PulseMixTable=new Float64Array(31);
+const TndMixTable=new Float64Array(16*16*128);
+for(let pulse=1;pulse<PulseMixTable.length;pulse++){
+  PulseMixTable[pulse]=95.88/((8128/pulse)+100);
+}
+for(let triangle=0;triangle<16;triangle++){
+  for(let noise=0;noise<16;noise++){
+    for(let dpcm=0;dpcm<128;dpcm++){
+      const tnd=(triangle/8227)+(noise/12241)+(dpcm/22638);
+      TndMixTable[(triangle*16+noise)*128+dpcm]=tnd>0?159.79/((1/tnd)+100):0;
+    }
+  }
+}
 
 //44.1k hz
 export const SAMPLE_PER_SEC=44100;
@@ -935,6 +948,7 @@ export class Apu{
 
   //CPU总线
   private cpuBus:CpuBus;
+  private outputEnabled=true;
   constructor(){
     this.square0=new SquareWave(0);
     this.square1=new SquareWave(1);
@@ -1126,21 +1140,20 @@ export class Apu{
   }
 
   public mix():void{
-    // Nesdev APU Mixer：组内全 0 时该组输出必须为 0（禁止除零）
     for (let t= 0; t < SAMPLE_PER_FRAME; t++){
       const pulse0=this.square0.squareSeqDataView.getUint8(t)&0x0f;
       const pulse1=this.square1.squareSeqDataView.getUint8(t)&0x0f;
       const triangle=this.triangle.triangleSeqDataView.getUint8(t)&0x0f;
       const noise=this.noise.noiseSeqDataView.getUint8(t)&0x0f;
       const dpmc=this.dpcm.dpcmSeqDataView.getUint8(t)&0x7f;
-      const pulseSum=pulse0+pulse1;
-      const pulseOut=pulseSum>0?95.88/((8128/pulseSum)+100):0;
-      const tnd=(triangle/8227)+(noise/12241)+(dpmc/22638);
-      const tndOut=tnd>0?159.79/((1/tnd)+100):0;
-      const output=pulseOut+tndOut;
+      const output=PulseMixTable[pulse0+pulse1]+TndMixTable[(triangle*16+noise)*128+dpmc];
       this.seqDataView.setInt16(t*2,Math.floor(output*32767));
       this.seqDataArr[t]=output;
     }
+  }
+
+  public setOutputEnabled(enabled:boolean):void{
+    this.outputEnabled=enabled;
   }
 
   public clearAudio():void{
@@ -1186,6 +1199,7 @@ export class Apu{
     const lastIndex=Math.floor(this.lastCytle/CPU_CYCLE_PER_SAMPLE);
     this.setAudio(lastIndex,SAMPLE_PER_FRAME);
     this.lastCytle=0;
-    this.playAudio();
+    if(this.outputEnabled) this.playAudio();
+    else this.clearAudio();
   }
 }
