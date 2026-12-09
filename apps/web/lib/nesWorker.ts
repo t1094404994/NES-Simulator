@@ -4,6 +4,7 @@ import type { WorkerFrame, WorkerRequest, WorkerResponse } from './workerProtoco
 let nes: Nes | WasmNes | null = null;
 let running = false;
 let speed = 1;
+let audioEnabled = true;
 let nextTime = 0;
 let audio = new Float32Array(16 * 735);
 let audioCount = 0;
@@ -34,6 +35,7 @@ async function load(rom: ArrayBuffer, core: 'js' | 'wasm'): Promise<void> {
     } else {
       throw new Error('Invalid Worker core');
     }
+    nes.setAudioEnabled(audioEnabled);
     nes.onAudio = (value) => {
       audio.set(value.samples, audioCount);
       audioCount += value.samples.length;
@@ -119,6 +121,11 @@ async function handle(request: WorkerRequest): Promise<void> {
     nextTime = 0;
     return;
   }
+  if (request.type === 'audio') {
+    audioEnabled = request.enabled;
+    nes?.setAudioEnabled(audioEnabled);
+    return;
+  }
   if (request.type === 'dispose' && !nes) {
     send({ type: 'disposed', save: null });
     return;
@@ -127,7 +134,6 @@ async function handle(request: WorkerRequest): Promise<void> {
   switch (request.type) {
     case 'tick': tick(request); break;
     case 'button': nes.setButton(request.player, request.button, request.pressed); break;
-    case 'audio': nes.setAudioEnabled(request.enabled); break;
     case 'start':
       running = true;
       runGeneration = request.generation ?? runGeneration;

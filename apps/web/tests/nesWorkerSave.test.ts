@@ -31,6 +31,7 @@ function request(message: WorkerRequest): Promise<WorkerResponse> {
 
 async function main(): Promise<void> {
   await import('../lib/nesWorker');
+  listener({ data: { type: 'audio', enabled: false } });
   const rom = new Uint8Array(16 + 16384);
   rom.set([0x4e, 0x45, 0x53, 0x1a, 1, 0, 2]);
   rom.set([0xee, 0x00, 0x60, 0x4c, 0x00, 0x80], 16);
