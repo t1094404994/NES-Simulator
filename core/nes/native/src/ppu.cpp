@@ -211,7 +211,8 @@ void Ppu::renderPixel(int x, int y) {
         spriteVramEpoch_ != bus_.epoch() || spriteOamEpoch_ != oamEpoch_) {
       refreshSprites(y);
     }
-    for (unsigned i = 0; i < spriteCount_; ++i) {
+    const unsigned spriteLimit = outputPixels_ ? spriteCount_ : spriteZeroLimit();
+    for (unsigned i = 0; i < spriteLimit; ++i) {
       int xInTile = x - spriteX_[i];
       if (xInTile < 0 || xInTile >= 8) continue;
       const auto attr = spriteAttr_[i];
@@ -219,10 +220,12 @@ void Ppu::renderPixel(int x, int y) {
       const int shift = 7 - xInTile;
       spriteColor = (((spriteHigh_[i] >> shift) & 1) << 1) | ((spriteLow_[i] >> shift) & 1);
       if (spriteColor == 0) continue;
-      spriteAddress = 0x3f10 + ((attr & 3) << 2) + spriteColor;
-      spriteBehind = (attr & 0x20) != 0;
+      if (outputPixels_) {
+        spriteAddress = 0x3f10 + ((attr & 3) << 2) + spriteColor;
+        spriteBehind = (attr & 0x20) != 0;
+      }
       if ((status_ & 0x40) == 0 && (mask_ & 0x08) && spriteIndices_[i] == 0 && bgColor != 0) status_ |= 0x40;
-      break;
+      if (outputPixels_) break;
     }
   }
   if (outputPixels_) {
@@ -284,6 +287,14 @@ void Ppu::step() {
       ++frameIndex_;
     }
   }
+}
+
+unsigned Ppu::spriteZeroLimit() const {
+  if (status_ & 0x40) return 0;
+  for (unsigned i = 0; i < spriteCount_; ++i) {
+    if (spriteIndices_[i] == 0) return i + 1;
+  }
+  return 0;
 }
 
 } // namespace nes

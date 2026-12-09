@@ -13,9 +13,11 @@ export interface WasmModule {
   _nes_destroy(handle: number): void;
   _nes_load_rom(handle: number, data: number, size: number): number;
   _nes_set_button(handle: number, player: number, button: number, pressed: number): number;
+  _nes_set_audio_enabled?(handle: number, enabled: number): number;
   _nes_step_frame(handle: number): number;
   _nes_step_frame_no_video?(handle: number): number;
   _nes_step_frames(handle: number, count: number, audio: number, capacity: number, completed: number): number;
+  _nes_step_frames_no_video?(handle: number, count: number, audio: number, capacity: number, completed: number): number;
   _nes_get_frame(handle: number, data: number, size: number): number;
   _nes_get_audio(handle: number, data: number, count: number, rate: number): number;
   _nes_last_error(handle: number): number;
@@ -62,6 +64,7 @@ export class WasmNes {
   private loaded = false;
   private frameDirty = false;
   private frameAvailable = true;
+  private audioEnabled = true;
   private battery = false;
   private paused = true;
   private disposed = false;
@@ -164,21 +167,28 @@ export class WasmNes {
     this.check(this.module._nes_set_button(this.handle, player, button, pressed ? 1 : 0), 'Setting button');
   }
 
+  setAudioEnabled(enabled: boolean): void {
+    this.audioEnabled = enabled;
+    this.module._nes_set_audio_enabled &&
+      this.check(this.module._nes_set_audio_enabled(this.handle, enabled ? 1 : 0), 'Setting audio output');
+  }
+
   step(outputPixels = true): void {
     const stepNoVideo = this.module._nes_step_frame_no_video;
     if (!outputPixels && !stepNoVideo) {
-      throw new Error('WASM core lacks the experimental no-video API; rebuild it with pnpm --filter nes-simulator build:wasm');
+      throw new Error('WASM core lacks the no-video API; rebuild it');
     }
     this.frameAvailable = false;
-    const status = outputPixels ? this.module._nes_step_frame(this.handle) : stepNoVideo(this.handle);
-    this.check(status, 'Stepping frame');
+    this.check(outputPixels ? this.module._nes_step_frame(this.handle) : stepNoVideo(this.handle), 'Stepping frame');
     this.frameDirty = outputPixels;
     this.frameAvailable = outputPixels;
-    this.check(this.module._nes_get_audio(this.handle, this.scratch, this.scratch + 4, this.scratch + 8), 'Getting audio');
-    const audioPointer = this.module.HEAPU32[this.scratch >>> 2];
-    const count = this.module.HEAPU32[(this.scratch + 4) >>> 2];
-    const sampleRate = this.module.HEAPU32[(this.scratch + 8) >>> 2];
-    this.onAudio?.({ sampleRate, samples: this.module.HEAPF32.subarray(audioPointer >>> 2, (audioPointer >>> 2) + count) });
+    if (this.audioEnabled) {
+      this.check(this.module._nes_get_audio(this.handle, this.scratch, this.scratch + 4, this.scratch + 8), 'Getting audio');
+      const audioPointer = this.module.HEAPU32[this.scratch >>> 2];
+      const count = this.module.HEAPU32[(this.scratch + 4) >>> 2];
+      const sampleRate = this.module.HEAPU32[(this.scratch + 8) >>> 2];
+      this.onAudio?.({ sampleRate, samples: this.module.HEAPF32.subarray(audioPointer >>> 2, (audioPointer >>> 2) + count) });
+    }
     if (this.hasBattery()) {
       this.check(this.module._nes_take_save_dirty(this.handle, this.scratch), 'Checking save');
       if (this.module.HEAPU32[this.scratch >>> 2]) this.onSaveDirty?.();
@@ -186,14 +196,23 @@ export class WasmNes {
   }
 
   /** 批次内输入保持不变；音频逐帧回调，存档变更在批次结束后合并通知。 */
-  stepBatch(count: number): number {
+  stepBatch(count: number, outputPixels = true): number {
     if (!Number.isInteger(count) || count < 1 || count > 16) throw new RangeError('Batch size must be 1..16');
-    const status = this.module._nes_step_frames(this.handle, count, this.batchAudio, count * SAMPLE_PER_FRAME, this.scratch);
+    const stepNoVideo = this.module._nes_step_frames_no_video;
+    if (!outputPixels && !stepNoVideo) throw new Error('WASM core lacks the no-video batch API; rebuild it');
+    const status = outputPixels
+      ? this.module._nes_step_frames(this.handle, count, this.batchAudio, count * SAMPLE_PER_FRAME, this.scratch)
+      : stepNoVideo(this.handle, count, this.batchAudio, count * SAMPLE_PER_FRAME, this.scratch);
     const completed = this.module.HEAPU32[this.scratch >>> 2];
-    if (completed) this.frameDirty = this.frameAvailable = true;
-    for (let i = 0; i < completed; i += 1) {
-      const start = (this.batchAudio >>> 2) + i * SAMPLE_PER_FRAME;
-      this.onAudio?.({ sampleRate: SAMPLE_PER_SEC, samples: this.module.HEAPF32.subarray(start, start + SAMPLE_PER_FRAME) });
+    if (completed) {
+      this.frameDirty = outputPixels;
+      this.frameAvailable = outputPixels;
+    }
+    if (this.audioEnabled) {
+      for (let i = 0; i < completed; i += 1) {
+        const start = (this.batchAudio >>> 2) + i * SAMPLE_PER_FRAME;
+        this.onAudio?.({ sampleRate: SAMPLE_PER_SEC, samples: this.module.HEAPF32.subarray(start, start + SAMPLE_PER_FRAME) });
+      }
     }
     if (completed && this.hasBattery()) {
       this.check(this.module._nes_take_save_dirty(this.handle, this.scratch), 'Checking save');
@@ -280,16 +299,23 @@ export class WasmNes {
       } else {
         const limit = catchUpLimit(this.speed);
         const started = now;
+        const interval = 1000 / (60 * this.speed);
+        const planned = Math.min(limit, Math.max(0, Math.ceil((now - this.nextTime) / interval)));
         while (now > this.nextTime && steps < limit) {
           if (steps > 0 && performance.now() - started >= CATCHUP_BUDGET_MS) break;
-          const interval = 1000 / (60 * this.speed);
-          const count = Math.min(2, limit - steps, Math.ceil((now - this.nextTime) / interval));
-          this.stepBatch(count);
+          const count = Math.min(2, planned - steps);
+          if (count <= 0) break;
+          this.stepBatch(count, steps + count === planned);
           this.nextTime += interval * count;
           steps += count;
         }
+        if (steps > 0 && !this.frameAvailable) {
+          this.step();
+          this.nextTime += interval;
+          steps += 1;
+        }
       }
-      if (steps) this.redraw();
+      if (this.frameAvailable && steps) this.redraw();
       else this.onPresent?.();
       if (this.debug) {
         if (!this.statsStart) this.statsStart = now;

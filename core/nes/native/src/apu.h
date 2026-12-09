@@ -18,6 +18,7 @@ public:
   std::uint8_t readStatus();
   void step(int cpuCycle);
   void finish();
+  void setOutputEnabled(bool enabled) { outputEnabled_ = enabled; }
   const std::array<float, samplesPerFrame>& samples() const { return samples_; }
 
 private:
@@ -109,6 +110,7 @@ private:
   bool frameInterrupt_ = false;
   int clockCount_ = 0;
   int lastCycle_ = 0;
+  bool outputEnabled_ = true;
 };
 
 } // namespace nes

@@ -50,6 +50,7 @@ nes_status nes_load_rom(nes_handle* handle, const uint8_t* data, size_t size);
 /* player is 1 or 2; pressed must be 0 or 1. */
 nes_status nes_set_button(nes_handle* handle, int32_t player,
                           int32_t button, int32_t pressed);
+nes_status nes_set_audio_enabled(nes_handle* handle, int32_t enabled);
 
 /*
  * Executes one frame. A successful step provides a 256x240 RGBA frame and
@@ -58,6 +59,7 @@ nes_status nes_set_button(nes_handle* handle, int32_t player,
  * The host is responsible for timing, presentation and audio playback.
  */
 nes_status nes_step_frame(nes_handle* handle);
+nes_status nes_step_frame_no_video(nes_handle* handle);
 /*
  * Experimental: advances a frame and produces audio without writing pixels.
  * nes_get_frame returns NES_NO_FRAME until a subsequent normal frame is stepped.
@@ -73,6 +75,8 @@ nes_status nes_step_frame_no_video(nes_handle* handle);
  */
 nes_status nes_step_frames(nes_handle* handle, uint32_t count, float* audio,
                            size_t capacity, uint32_t* completed);
+nes_status nes_step_frames_no_video(nes_handle* handle, uint32_t count, float* audio,
+                                    size_t capacity, uint32_t* completed);
 nes_status nes_get_frame(nes_handle* handle, const uint8_t** data, size_t* size);
 nes_status nes_get_audio(nes_handle* handle, const float** samples, size_t* count,
                          uint32_t* sample_rate);

@@ -720,7 +720,8 @@ export class Ppu{
               this.refreshLineSprites(y);
             }
             const cnt=this.scanlineSprCnt;
-            for (let sprIt=0; sprIt < cnt; sprIt++){
+            const spriteLimit=this.outputPixels?cnt:this.spriteZeroLimit(cnt);
+            for (let sprIt=0; sprIt < spriteLimit; sprIt++){
               const locX=this.sprX[sprIt];
               if (x - locX < 0 || x - locX >= 8)
                 continue;
@@ -733,13 +734,15 @@ export class Ppu{
               //根据颜色代码来获取颜色。如果颜色代码为0的话，则这个像素不使用这个精灵的颜色，否则使用这个精灵的颜色
               if (sprcolorInPalette === 0)
                 continue;
-              sprPaletteAddress = 0x3f10 + ((attr&3)<<2) + sprcolorInPalette;
-              sprBehindBackground = (attr&0x20)!==0;
+              if(this.outputPixels){
+                sprPaletteAddress = 0x3f10 + ((attr&3)<<2) + sprcolorInPalette;
+                sprBehindBackground = (attr&0x20)!==0;
+              }
               //sprite 0 hit的触发条件是，当数值不为零的0号sprite与数值不为零的background在同一像素出现
               if (!this.regStatus.getSpr0hit() && mask.showBg && this.scanlineSprDx[sprIt] === 0 && bkgcolorInPalette !== 0){
                 this.regStatus.setSpr0hit(true);
               }
-              break;
+              if(this.outputPixels) break;
             }
           }
         }
@@ -797,6 +800,7 @@ export class Ppu{
               this.scanlineSprDx[this.scanlineSprCnt]=sprIt;
               this.scanlineSprCnt++;
             }
+
           }
         }
         this.regStatus.setSproverflow(sprOverflow);
@@ -828,6 +832,7 @@ export class Ppu{
             this.nmiDelayDots=2;
         }
       }
+
     }
     // 奇数帧在预渲染 dot 338 结束时少走一拍。此时已能看见 dot 338 的 $2001，但还看不见 dot 339 的写入
     if(this.scanline===-1&&this.cycle===338&&!this.evenFrame&&this.regMask.isRenderingEnabled()){
@@ -844,5 +849,13 @@ export class Ppu{
         this.frameDx++;
       }
     }
+  }
+
+  private spriteZeroLimit(count:number):number{
+    if(this.regStatus.getSpr0hit()) return 0;
+    for(let i=0;i<count;i++){
+      if(this.scanlineSprDx[i]===0) return i+1;
+    }
+    return 0;
   }
 }

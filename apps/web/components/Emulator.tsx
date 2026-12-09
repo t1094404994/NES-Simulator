@@ -151,6 +151,7 @@ function EmulatorPlayer({
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [speed, setSpeed] = useState('1');
+  const [audioEnabled, setAudioEnabled] = useState(true);
   const [scale, setScale] = useState('fit');
   const [aspect, setAspect] = useState<NesAspect>('16:9');
   const [error, setError] = useState('');
@@ -170,9 +171,11 @@ function EmulatorPlayer({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   debugRef.current = debug;
   const speedRef = useRef(speed);
+  const audioEnabledRef = useRef(audioEnabled);
   const scaleRef = useRef(scale);
   const aspectRef = useRef(aspect);
   speedRef.current = speed;
+  audioEnabledRef.current = audioEnabled;
   scaleRef.current = scale;
   aspectRef.current = aspect;
   menuOpenRef.current = menuOpen;
@@ -228,7 +231,9 @@ function EmulatorPlayer({
     nes.onAudio = (frame) => audio.push(frame);
     nes.setDebug(debugRef.current);
     nes.setSpeed(Number(speedRef.current));
+    nes.setAudioEnabled(audioEnabledRef.current);
     audio.setSpeed(Number(speedRef.current));
+    audio.setAudioEnabled(audioEnabledRef.current);
     audioRef.current = audio;
     nesRef.current = nes;
     const saveKey = romSaveKey(rom);
@@ -442,6 +447,13 @@ function EmulatorPlayer({
     audioRef.current?.setSpeed(multiplier);
   }
 
+  function toggleAudio() {
+    const enabled = !audioEnabled;
+    setAudioEnabled(enabled);
+    nesRef.current?.setAudioEnabled(enabled);
+    audioRef.current?.setAudioEnabled(enabled);
+  }
+
   function applyCore(value: string) {
     if (value !== 'js' && value !== 'wasm') {
       setCoreError(true);
@@ -583,6 +595,9 @@ function EmulatorPlayer({
             </MenuSelect>
           </Select.Root>
         </Flex>
+        <Button variant={audioEnabled ? 'solid' : 'soft'} onClick={toggleAudio}>
+          {audioEnabled ? m.audioOn : m.audioOff}
+        </Button>
         <Flex direction="column" gap="1">
           <Text size="2" color="gray">{m.pixels}</Text>
           <Select.Root value={scale} onValueChange={setScale}>

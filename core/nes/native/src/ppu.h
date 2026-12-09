@@ -39,6 +39,7 @@ private:
   void fetchBackground();
   void refreshSprites(int y);
   void renderPixel(int x, int y);
+  unsigned spriteZeroLimit() const;
   void incrementY();
   void copyHorizontal();
   void copyVertical();

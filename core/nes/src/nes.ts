@@ -70,6 +70,7 @@ export class FrameEncoder {
   private changedRgba = new Uint8ClampedArray(TILE_COUNT * TILE * TILE * 4);
   private changedWords = new Uint32Array(this.changedRgba.buffer);
   private tiles: NesFrameTile[] = [];
+  private changedIndices = new Uint16Array(TILE_COUNT);
 
   getMode(): NesFrameMode {
     return this.mode;
@@ -100,24 +101,35 @@ export class FrameEncoder {
     }
 
     let count = 0;
+    let keyframe = false;
     for (let ty = 0; ty < TILE_ROWS; ty += 1) {
       for (let tx = 0; tx < TILE_COLS; tx += 1) {
         const index = ty * TILE_COLS + tx;
         const hash = hashTile(words, tx, ty);
         if (hash === this.prevHash[index]) continue;
         this.prevHash[index] = hash;
-        copyTile(words, tx, ty, this.changedWords, count * TILE_WORDS);
-        const tile = this.tiles[count] ?? { x: 0, y: 0, rgba: this.changedRgba.subarray(0, TILE_WORDS * 4) };
-        tile.x = tx;
-        tile.y = ty;
-        tile.rgba = this.changedRgba.subarray(count * TILE_WORDS * 4, (count + 1) * TILE_WORDS * 4);
-        this.tiles[count] = tile;
+        if (!keyframe) this.changedIndices[count] = index;
         count += 1;
+        if (count > DIRTY_LIMIT) keyframe = true;
       }
     }
+    if (keyframe) {
+      this.tiles.length = 0;
+      return { width: NES_WIDTH, height: NES_HEIGHT, rgba, keyframe: true, tiles: NO_TILES };
+    }
+    for (let i = 0; i < count; i += 1) {
+      const index = this.changedIndices[i];
+      const tx = index % TILE_COLS;
+      const ty = Math.floor(index / TILE_COLS);
+      copyTile(words, tx, ty, this.changedWords, i * TILE_WORDS);
+      const tile = this.tiles[i] ?? { x: 0, y: 0, rgba: this.changedRgba.subarray(0, TILE_WORDS * 4) };
+      tile.x = tx;
+      tile.y = ty;
+      tile.rgba = this.changedRgba.subarray(i * TILE_WORDS * 4, (i + 1) * TILE_WORDS * 4);
+      this.tiles[i] = tile;
+    }
     this.tiles.length = count;
-    const keyframe = count > DIRTY_LIMIT;
-    return { width: NES_WIDTH, height: NES_HEIGHT, rgba, keyframe, tiles: keyframe ? NO_TILES : this.tiles };
+    return { width: NES_WIDTH, height: NES_HEIGHT, rgba, keyframe: false, tiles: this.tiles };
   }
 }
 
@@ -207,6 +219,8 @@ export class Nes {
   private audioScratch = new Float32Array(Math.ceil(SAMPLE_PER_FRAME));
   private romLoaded = false;
   private frameAvailable = true;
+  private clockMapperCpu: (() => void) | null = null;
+  private audioEnabled = true;
 
   constructor() {
     this.cpubus = new CpuBus();
@@ -285,6 +299,11 @@ export class Nes {
     this.nextLogicTime = 0;
   }
 
+  setAudioEnabled(enabled: boolean): void {
+    this.audioEnabled = enabled;
+    this.apu.setOutputEnabled(enabled);
+  }
+
   loadRom(buffer: ArrayBuffer): boolean {
     const ok = this.cartridge.resetData(buffer);
     if (!ok) {
@@ -300,6 +319,8 @@ export class Nes {
     this.controllerL.reset(true);
     this.controllerR.reset(false);
     this.romLoaded = true;
+    const clockCpu = this.cartridge.mapper?.clockCpu;
+    this.clockMapperCpu = clockCpu ? clockCpu.bind(this.cartridge.mapper) : null;
     this.frameAvailable = true;
     this.frameEncoder.requestKeyframe();
     this.nextLogicTime = 0;
@@ -375,7 +396,7 @@ export class Nes {
     const lastScanline = this.ppu.scanline;
     this.ppu.runDots(3);
     this.cpu.step();
-    this.cartridge.mapper?.clockCpu?.();
+    if(this.clockMapperCpu) this.clockMapperCpu();
     const scanline = this.ppu.scanline;
     if (
       (scanline === 65 || scanline === 130 || scanline === 195 || scanline === 260) &&
@@ -435,19 +456,26 @@ export class Nes {
     } else {
       const limit = catchUpLimit(this.speed);
       const started = nowTime;
-      while (nowTime > this.nextLogicTime && simSteps < limit) {
+      const interval = 1000 / this.logicFPS;
+      const planned = Math.min(limit, Math.max(0, Math.ceil((nowTime - this.nextLogicTime) / interval)));
+      while (nowTime > this.nextLogicTime && simSteps < planned) {
         if (simSteps > 0 && nowMs() - started >= CATCHUP_BUDGET_MS) {
           break;
         }
-        this.nextLogicTime += 1000 / this.logicFPS;
+        this.nextLogicTime += interval;
+        simSteps += 1;
+        this.step(simSteps === planned);
+      }
+      if (simSteps > 0 && !this.frameAvailable) {
+        this.nextLogicTime += interval;
         this.step();
         simSteps += 1;
       }
     }
-    if (simSteps > 0) {
+    if (simSteps > 0 && this.frameAvailable) {
       this.emitFrame();
-    } else if (this.onPresent) {
-      this.onPresent();
+    } else {
+      this.onPresent?.();
     }
     this.notePresent(nowTime, simSteps);
     this.frameHandle = scheduleFrame(this.enterFrame);
@@ -487,7 +515,7 @@ export class Nes {
   }
 
   private emitAudio(): void {
-    if (!this.onAudio) {
+    if (!this.onAudio || !this.audioEnabled) {
       return;
     }
     const n = Math.min(this.audioScratch.length, this.apu.seqDataArr.length);

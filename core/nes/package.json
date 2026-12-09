@@ -26,6 +26,7 @@
     "test:no-video": "tsx scripts/test-no-video.ts",
     "test:worker-save": "tsx ../../apps/web/tests/nesWorkerSave.test.ts",
     "test:native": "sh native/tests/run.sh",
+    "test:no-video": "tsx scripts/test-no-video.ts",
     "smoke:mappers": "tsx scripts/smoke-mappers.ts",
     "test:nesdev": "tsx scripts/run-nesdev.ts"
   },

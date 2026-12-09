@@ -40,6 +40,27 @@ export interface NesPresenter {
   dispose(): void;
 }
 
+/** 相邻且同一瓦片行的脏块可合并为一次横向上传。 */
+export function forEachTileRun(
+  tiles: readonly NesFrame['tiles'][number][],
+  consume: (start: number, count: number) => void,
+): void {
+  let start = 0;
+  while (start < tiles.length) {
+    const first = tiles[start];
+    let end = start + 1;
+    while (
+      end < tiles.length &&
+      tiles[end].y === first.y &&
+      tiles[end].x === first.x + (end - start)
+    ) {
+      end += 1;
+    }
+    consume(start, end - start);
+    start = end;
+  }
+}
+
 /**
  * 把 NES 帧画到浏览器 canvas 上。
  * 舞台按宽高比留黑边，画面按整数倍像素居中，并关闭平滑缩放。

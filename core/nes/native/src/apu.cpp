@@ -23,6 +23,26 @@ constexpr std::array<int, 32> triangleWave{{
 constexpr std::array<int, 16> noisePeriods{{4,8,16,32,64,96,128,160,202,254,380,508,762,1016,2034,4068}};
 constexpr std::array<int, 16> dpcmPeriods{{428,380,340,320,286,254,226,214,190,160,142,128,106,84,72,54}};
 constexpr double cyclesPerSample = 1789773.0 / 44100.0;
+const auto pulseMix = [] {
+  std::array<double, 31> table{};
+  for (int pulse = 1; pulse < static_cast<int>(table.size()); ++pulse) {
+    table[pulse] = 95.88 / ((8128.0 / pulse) + 100);
+  }
+  return table;
+}();
+const auto tndMix = [] {
+  std::array<double, 16 * 16 * 128> table{};
+  for (int triangle = 0; triangle < 16; ++triangle) {
+    for (int noise = 0; noise < 16; ++noise) {
+      for (int dpcm = 0; dpcm < 128; ++dpcm) {
+        const double tnd = triangle / 8227.0 + noise / 12241.0 + dpcm / 22638.0;
+        table[(triangle * 16 + noise) * 128 + dpcm] =
+            tnd > 0 ? 159.79 / ((1 / tnd) + 100) : 0;
+      }
+    }
+  }
+  return table;
+}();
 
 void envelopeClock(bool& restart, int& divider, int& value, std::uint8_t reg) {
   const int volume = reg & 15;
@@ -323,16 +343,15 @@ void Apu::genWave(int cycle) {
 void Apu::mix() {
   for (int i = 0; i < samplesPerFrame; ++i) {
     const int pulse = pulse0_.samples[i] + pulse1_.samples[i];
-    const double pulseOut = pulse ? 95.88 / ((8128.0 / pulse) + 100) : 0;
-    const double tnd = triangle_.samples[i] / 8227.0 + noise_.samples[i] / 12241.0 + dpcm_.samples[i] / 22638.0;
-    const double tndOut = tnd > 0 ? 159.79 / ((1 / tnd) + 100) : 0;
-    samples_[i] = static_cast<float>(pulseOut + tndOut);
+    samples_[i] = static_cast<float>(pulseMix[pulse] +
+        tndMix[(triangle_.samples[i] * 16 + noise_.samples[i]) * 128 + dpcm_.samples[i]]);
   }
 }
 void Apu::finish() {
   setAudio(static_cast<int>(std::floor(lastCycle_ / cyclesPerSample)), samplesPerFrame);
   lastCycle_ = 0;
-  mix();
+  if (outputEnabled_) mix();
+  else samples_.fill(0);
   pulse0_.samples.fill(0); pulse1_.samples.fill(0); triangle_.samples.fill(0);
   noise_.samples.fill(0); dpcm_.samples.fill(0);
 }

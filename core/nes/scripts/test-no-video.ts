@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { NesButton } from '../src/controller';
-import { Nes } from '../src/nes';
+import { FrameEncoder, Nes } from '../src/nes';
+import { forEachTileRun } from '../src/screen';
 
 const roms = ['SuperMarioBros.nes', 'Jackal.nes', 'super-mario-bros-3.nes'];
-const readRom = (name: string): ArrayBuffer => Uint8Array.from(readFileSync(`../../source/${name}`)).buffer;
+const readRom = (name: string): ArrayBuffer =>
+  Uint8Array.from(readFileSync(`../../source/${name}`)).buffer;
 
 function setup(rom: ArrayBuffer): Nes {
   const nes = new Nes();
@@ -20,6 +22,27 @@ function buttons(nes: Nes, frame: number): void {
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
+function testEncoder(): void {
+  const encoded = new Uint8ClampedArray(256 * 240 * 4);
+  const encoder = new FrameEncoder();
+  encoder.encode(encoded);
+  encoded[0] = encoded[32] = encoded[64] = 1;
+  const delta = encoder.encode(encoded);
+  const runs: number[] = [];
+  forEachTileRun(delta.tiles, (_start, count) => { runs.push(count); });
+  if (delta.keyframe || delta.tiles.length !== 3 || runs.length !== 1 || runs[0] !== 3) {
+    throw new Error('Contiguous dirty tile merge failed');
+  }
+  for (let tile = 0; tile < 481; tile += 1) {
+    const x = tile % 32;
+    const y = Math.floor(tile / 32);
+    const offset = (y * 8 * 256 + x * 8) * 4;
+    encoded[offset] = (encoded[offset] + 1) & 0xff;
+  }
+  if (!encoder.encode(encoded).keyframe) throw new Error('Large delta did not become a keyframe');
+  if (encoder.encode(encoded).tiles.length !== 0) throw new Error('Keyframe hashes were not retained');
 }
 
 if (process.argv.includes('--benchmark')) {
@@ -49,38 +72,59 @@ if (process.argv.includes('--benchmark')) {
         }
       }
       const [normal, noVideo] = results.map((values) => values.sort((a, b) => a - b)[2]);
-      console.log(`${name}, ${interval} steps/present: normal ${normal.toFixed(1)} ms, no-video ${noVideo.toFixed(1)} ms, ${(normal / noVideo).toFixed(2)}x (192 frames, median of 5)`);
+      console.log(
+        `${name}, ${interval} steps/present: normal ${normal.toFixed(1)} ms, ` +
+        `no-video ${noVideo.toFixed(1)} ms, ${(normal / noVideo).toFixed(2)}x`,
+      );
     }
   }
 } else {
+  testEncoder();
   for (const name of roms) {
-    const rom = readRom(name);
-    const normal = setup(rom);
-    const noVideo = setup(rom);
-    let normalPixels = new Uint8Array(0), noVideoPixels = new Uint8Array(0);
-    let normalAudio = new Uint8Array(0), noVideoAudio = new Uint8Array(0);
+    const normal = setup(readRom(name));
+    const fast = setup(readRom(name));
+    let normalPixels = new Uint8Array();
+    let fastPixels = new Uint8Array();
+    let normalAudio = new Uint8Array();
+    let fastAudio = new Uint8Array();
     normal.onFrame = (frame) => { normalPixels = new Uint8Array(frame.rgba.slice().buffer); };
-    noVideo.onFrame = (frame) => { noVideoPixels = new Uint8Array(frame.rgba.slice().buffer); };
+    fast.onFrame = (frame) => { fastPixels = new Uint8Array(frame.rgba.slice().buffer); };
     normal.onAudio = (audio) => { normalAudio = new Uint8Array(audio.samples.slice().buffer); };
-    noVideo.onAudio = (audio) => { noVideoAudio = new Uint8Array(audio.samples.slice().buffer); };
+    fast.onAudio = (audio) => { fastAudio = new Uint8Array(audio.samples.slice().buffer); };
     for (let frame = 0; frame < 192; frame += 1) {
-      buttons(normal, frame); buttons(noVideo, frame);
+      buttons(normal, frame);
+      buttons(fast, frame);
       const present = frame % 16 === 15 || frame % 37 === 0;
-      normal.step(); noVideo.step(present);
-      if (!equal(normalAudio, noVideoAudio)) throw new Error(`${name}: audio mismatch at frame ${frame}`);
+      normal.step();
+      fast.step(present);
+      if (!equal(normalAudio, fastAudio)) throw new Error(`${name}: audio mismatch at frame ${frame}`);
       if (present) {
-        normal.redraw(); noVideo.redraw();
-        if (!equal(normalPixels, noVideoPixels)) throw new Error(`${name}: pixels mismatch at frame ${frame}`);
+        normal.redraw();
+        fast.redraw();
+        if (!equal(normalPixels, fastPixels)) throw new Error(`${name}: pixels mismatch at frame ${frame}`);
       } else if (frame === 1) {
         let rejected = false;
-        try { noVideo.redraw(); } catch (error) {
+        try { fast.redraw(); } catch (error) {
           if (!(error instanceof Error) || !error.message.includes('without pixel output')) throw error;
           rejected = true;
         }
         if (!rejected) throw new Error('A frame without pixels was presented');
       }
     }
-    normal.dispose(); noVideo.dispose();
-    console.log(`${name}: no-video frame/audio differential passed`);
+    fast.setAudioEnabled(false);
+    for (let frame = 0; frame < 8; frame += 1) {
+      normal.step();
+      fast.step(frame === 7);
+    }
+    fast.setAudioEnabled(true);
+    normal.step();
+    fast.step();
+    normal.redraw();
+    fast.redraw();
+    if (!equal(normalAudio, fastAudio)) throw new Error(`${name}: muted-state audio mismatch`);
+    if (!equal(normalPixels, fastPixels)) throw new Error(`${name}: muted-state pixel mismatch`);
+    normal.dispose();
+    fast.dispose();
+    console.log(`${name}: no-video and muted-audio differential passed`);
   }
 }

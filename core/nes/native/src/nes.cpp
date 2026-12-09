@@ -25,6 +25,7 @@ struct nes_handle : nes::CpuDevices {
   bool videoReady = false;
   bool failed = false;
   bool saveDirty = false;
+  bool clocksMapperCpu = false;
   std::array<char, 256> error{};
 
   nes_handle()
@@ -92,6 +93,9 @@ nes_status nes_load_rom(nes_handle* handle, const uint8_t* data, size_t size) {
       controller.reset();
     }
     handle->loaded = true;
+    handle->clocksMapperCpu = handle->cartridge.mapperNumber() == 16 ||
+        handle->cartridge.mapperNumber() == 23 || handle->cartridge.mapperNumber() == 25 ||
+        handle->cartridge.mapperNumber() == 69;
     handle->frameReady = handle->videoReady = handle->failed = handle->saveDirty = false;
     handle->error[0] = '\0';
   }
@@ -110,6 +114,12 @@ nes_status nes_set_button(nes_handle* handle, int32_t player,
   return NES_OK;
 }
 
+nes_status nes_set_audio_enabled(nes_handle* handle, int32_t enabled) {
+  if (handle == nullptr || (enabled != 0 && enabled != 1)) return NES_INVALID_ARGUMENT;
+  handle->apu.setOutputEnabled(enabled != 0);
+  return NES_OK;
+}
+
 static nes_status step_frame(nes_handle* handle, bool outputPixels) {
   if (handle == nullptr) return NES_INVALID_ARGUMENT;
   if (!handle->loaded) return NES_NO_ROM;
@@ -120,15 +130,28 @@ static nes_status step_frame(nes_handle* handle, bool outputPixels) {
   try {
     handle->ppu.setOutputPixels(outputPixels);
     const auto previous = handle->ppu.frameFinished();
-    while (handle->ppu.frameFinished() == previous) {
-      const auto scanline = handle->ppu.scanline();
-      handle->ppu.step(); handle->ppu.step(); handle->ppu.step();
-      handle->cpu.tick();
-      if (handle->cartridge.clockMapperCpu()) handle->cpu.requestIrq();
-      const auto current = handle->ppu.scanline();
-      if (current != scanline &&
-          (current == 65 || current == 130 || current == 195 || current == 260)) {
-        handle->apu.step(handle->cpu.cycleFrame());
+    if (handle->clocksMapperCpu) {
+      while (handle->ppu.frameFinished() == previous) {
+        const auto scanline = handle->ppu.scanline();
+        handle->ppu.step(); handle->ppu.step(); handle->ppu.step();
+        handle->cpu.tick();
+        if (handle->cartridge.clockMapperCpu()) handle->cpu.requestIrq();
+        const auto current = handle->ppu.scanline();
+        if (current != scanline &&
+            (current == 65 || current == 130 || current == 195 || current == 260)) {
+          handle->apu.step(handle->cpu.cycleFrame());
+        }
+      }
+    } else {
+      while (handle->ppu.frameFinished() == previous) {
+        const auto scanline = handle->ppu.scanline();
+        handle->ppu.step(); handle->ppu.step(); handle->ppu.step();
+        handle->cpu.tick();
+        const auto current = handle->ppu.scanline();
+        if (current != scanline &&
+            (current == 65 || current == 130 || current == 195 || current == 260)) {
+          handle->apu.step(handle->cpu.cycleFrame());
+        }
       }
     }
     handle->cpu.finishFrame();
@@ -151,21 +174,32 @@ nes_status nes_step_frame_no_video(nes_handle* handle) {
   return step_frame(handle, false);
 }
 
-nes_status nes_step_frames(nes_handle* handle, uint32_t count, float* audio,
-                           size_t capacity, uint32_t* completed) {
+static nes_status step_frames(nes_handle* handle, uint32_t count, float* audio,
+                              size_t capacity, uint32_t* completed,
+                              bool outputLast) {
   if (handle == nullptr || audio == nullptr || completed == nullptr || count == 0 || count > 16) {
     return NES_INVALID_ARGUMENT;
   }
   if (capacity < static_cast<size_t>(count) * nes::Apu::samplesPerFrame) return NES_BUFFER_TOO_SMALL;
   *completed = 0;
   for (uint32_t i = 0; i < count; ++i) {
-    const auto status = nes_step_frame(handle);
+    const auto status = step_frame(handle, outputLast && i + 1 == count);
     if (status != NES_OK) return status;
     const auto& samples = handle->apu.samples();
     std::copy(samples.begin(), samples.end(), audio + static_cast<size_t>(i) * samples.size());
     ++*completed;
   }
   return NES_OK;
+}
+
+nes_status nes_step_frames(nes_handle* handle, uint32_t count, float* audio,
+                           size_t capacity, uint32_t* completed) {
+  return step_frames(handle, count, audio, capacity, completed, true);
+}
+
+nes_status nes_step_frames_no_video(nes_handle* handle, uint32_t count, float* audio,
+                                    size_t capacity, uint32_t* completed) {
+  return step_frames(handle, count, audio, capacity, completed, false);
 }
 
 nes_status nes_get_frame(nes_handle* handle, const uint8_t** data, size_t* size) {

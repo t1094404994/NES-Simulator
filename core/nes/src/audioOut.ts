@@ -49,6 +49,7 @@ export class NesAudioOut {
   private dcPrevIn = 0;
   private dcPrevOut = 0;
   private speed = 1;
+  private enabled = true;
   private paused = true;
   private queued = 0;
   private nextTime = 0;
@@ -63,6 +64,12 @@ export class NesAudioOut {
 
   setSpeed(multiplier: number): void {
     this.speed = Number.isFinite(multiplier) ? Math.max(0.25, multiplier) : 1;
+  }
+
+  setAudioEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (this.gainNode) this.gainNode.gain.value = enabled ? 0.85 : 0;
+    if (!enabled) this.clearRing();
   }
 
   /** 在用户手势的同步栈里调用，创建并恢复 AudioContext。 */
@@ -139,7 +146,7 @@ export class NesAudioOut {
     const ringLen = SAMPLE_PER_SEC * 2;
     this.ring = new Float32Array(ringLen);
     this.gainNode = this.audio.createGain();
-    this.gainNode.gain.value = 0.85;
+    this.gainNode.gain.value = this.enabled ? 0.85 : 0;
     this.gainNode.connect(this.audio.destination);
 
     if (typeof this.audio.createScriptProcessor === 'function') {
