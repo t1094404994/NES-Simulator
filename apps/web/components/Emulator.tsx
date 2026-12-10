@@ -533,8 +533,14 @@ function EmulatorPlayer({
               <Text color="red">{translateError(error, m)}</Text>
             </div>
           ) : started ? null : (
-            <div className="stage-overlay">
-              <Button size="3" disabled={!ready} onClick={begin}>{m.start}</Button>
+            <div className="stage-overlay start-overlay">
+              <div className="start-prompt">
+                <Button className="start-button" size="4" disabled={!ready} onClick={begin}>
+                  <span aria-hidden="true">▶</span>
+                  {m.start}
+                </Button>
+                <Text size="2">{m.pressToStart}</Text>
+              </div>
             </div>
           )}
         </>
@@ -546,93 +552,106 @@ function EmulatorPlayer({
         title={title}
         description={m.keyboardHelp}
       >
-        <LanguageSwitch />
+        <div className="drawer-language">
+          <LanguageSwitch />
+        </div>
         {error ? <Text color="red">{translateError(error, m)}</Text> : null}
-        <Button disabled={!ready} onClick={togglePause}>{pauseLabel}</Button>
-        <Button variant={debug ? 'solid' : 'soft'} onClick={() => setDebug((on) => !on)}>
-          {debug ? m.debugOn : m.debugOff}
-        </Button>
-        {battery ? (
-          <Button variant="soft" color="gray" disabled={!ready} onClick={clearSave}>{m.clearSave}</Button>
-        ) : null}
-        <Flex direction="column" gap="1">
-          <Text size="2" color="gray">{m.core}</Text>
-          <Select.Root value={selectedCore} onValueChange={applyCore}>
-            <Select.Trigger aria-label={m.core} style={{ width: '100%' }} />
-            <MenuSelect>
-              <Select.Item value="js">{CORE_LABEL.js}</Select.Item>
-              <Select.Item value="wasm">{CORE_LABEL.wasm}</Select.Item>
-            </MenuSelect>
-          </Select.Root>
-          <Text size="1" color="gray">{m.coreActive(CORE_LABEL[activeCore])}</Text>
-          <Text size="1" color={selectedCore === activeCore ? 'gray' : 'orange'}>{m.coreRestart}</Text>
-          {coreError ? <Text size="1" color="red">{m.coreSettingFailed}</Text> : null}
-        </Flex>
-        <Flex direction="column" gap="1">
-          <Text size="2" color="gray">{m.execution}</Text>
-          <Select.Root value={selectedMode} onValueChange={applyMode}>
-            <Select.Trigger aria-label={m.execution} style={{ width: '100%' }} />
-            <MenuSelect>
-              <Select.Item value="main">{m.executionMain}</Select.Item>
-              <Select.Item value="worker">{m.executionWorker}</Select.Item>
-            </MenuSelect>
-          </Select.Root>
-          <Text size="1" color="gray">{m.coreActive(configuration.mode === 'worker' ? m.executionWorker : m.executionMain)}</Text>
-          <Text size="1" color={selectedMode === configuration.mode ? 'gray' : 'orange'}>{m.coreRestart}</Text>
-          {modeError ? <Text size="1" color="red">{m.executionSettingFailed}</Text> : null}
-        </Flex>
-        <Flex direction="column" gap="1">
-          <Text size="2" color="gray">{m.speed}</Text>
-          <Select.Root value={speed} onValueChange={applySpeed}>
-            <Select.Trigger style={{ width: '100%' }} />
-            <MenuSelect>
-              <Select.Item value="1">1x</Select.Item>
-              <Select.Item value="2">2x</Select.Item>
-              <Select.Item value="3">3x</Select.Item>
-              <Select.Item value="4">4x</Select.Item>
-              <Select.Item value="8">8x</Select.Item>
-              <Select.Item value="16">16x</Select.Item>
-            </MenuSelect>
-          </Select.Root>
-        </Flex>
-        <Button variant={audioEnabled ? 'solid' : 'soft'} onClick={toggleAudio}>
-          {audioEnabled ? m.audioOn : m.audioOff}
-        </Button>
-        <Flex direction="column" gap="1">
-          <Text size="2" color="gray">{m.pixels}</Text>
-          <Select.Root value={scale} onValueChange={setScale}>
-            <Select.Trigger style={{ width: '100%' }} />
-            <MenuSelect>
-              <Select.Item value="fit">{m.fit}</Select.Item>
-              <Select.Item value="1">1x</Select.Item>
-              <Select.Item value="2">2x</Select.Item>
-              <Select.Item value="3">3x</Select.Item>
-              <Select.Item value="4">4x</Select.Item>
-            </MenuSelect>
-          </Select.Root>
-        </Flex>
-        <Flex direction="column" gap="1">
-          <Text size="2" color="gray">{m.renderer}</Text>
-          <Select.Root value={renderer} onValueChange={(value) => setRenderer(value as NesRendererKind)}>
-            <Select.Trigger style={{ width: '100%' }} />
-            <MenuSelect>
-              {renderers.map((kind) => (
-                <Select.Item key={kind} value={kind}>{RENDERER_LABEL[kind]}</Select.Item>
-              ))}
-            </MenuSelect>
-          </Select.Root>
-        </Flex>
-        <Flex direction="column" gap="1">
-          <Text size="2" color="gray">{m.aspect}</Text>
-          <Select.Root value={aspect} onValueChange={(value) => setAspect(value as NesAspect)}>
-            <Select.Trigger style={{ width: '100%' }} />
-            <MenuSelect>
-              <Select.Item value="16:9">16:9</Select.Item>
-              <Select.Item value="4:3">4:3</Select.Item>
-              <Select.Item value="native">{m.native}</Select.Item>
-            </MenuSelect>
-          </Select.Root>
-        </Flex>
+        <section className="drawer-section">
+          <Text className="drawer-section-title" size="2">{m.controlsSection}</Text>
+          <div className="drawer-action-grid">
+            <Button disabled={!ready} onClick={togglePause}>{pauseLabel}</Button>
+            <Button variant={audioEnabled ? 'solid' : 'soft'} onClick={toggleAudio}>
+              {audioEnabled ? m.audioOn : m.audioOff}
+            </Button>
+            <Button variant={debug ? 'solid' : 'soft'} onClick={() => setDebug((on) => !on)}>
+              {debug ? m.debugOn : m.debugOff}
+            </Button>
+            {battery ? (
+              <Button variant="soft" color="gray" disabled={!ready} onClick={clearSave}>{m.clearSave}</Button>
+            ) : null}
+          </div>
+          <Flex direction="column" gap="1">
+            <Text size="2" color="gray">{m.speed}</Text>
+            <Select.Root value={speed} onValueChange={applySpeed}>
+              <Select.Trigger style={{ width: '100%' }} />
+              <MenuSelect>
+                <Select.Item value="1">1x</Select.Item>
+                <Select.Item value="2">2x</Select.Item>
+                <Select.Item value="3">3x</Select.Item>
+                <Select.Item value="4">4x</Select.Item>
+                <Select.Item value="8">8x</Select.Item>
+                <Select.Item value="16">16x</Select.Item>
+              </MenuSelect>
+            </Select.Root>
+          </Flex>
+        </section>
+        <section className="drawer-section">
+          <Text className="drawer-section-title" size="2">{m.displaySection}</Text>
+          <Flex direction="column" gap="1">
+            <Text size="2" color="gray">{m.pixels}</Text>
+            <Select.Root value={scale} onValueChange={setScale}>
+              <Select.Trigger style={{ width: '100%' }} />
+              <MenuSelect>
+                <Select.Item value="fit">{m.fit}</Select.Item>
+                <Select.Item value="1">1x</Select.Item>
+                <Select.Item value="2">2x</Select.Item>
+                <Select.Item value="3">3x</Select.Item>
+                <Select.Item value="4">4x</Select.Item>
+              </MenuSelect>
+            </Select.Root>
+          </Flex>
+          <Flex direction="column" gap="1">
+            <Text size="2" color="gray">{m.renderer}</Text>
+            <Select.Root value={renderer} onValueChange={(value) => setRenderer(value as NesRendererKind)}>
+              <Select.Trigger style={{ width: '100%' }} />
+              <MenuSelect>
+                {renderers.map((kind) => (
+                  <Select.Item key={kind} value={kind}>{RENDERER_LABEL[kind]}</Select.Item>
+                ))}
+              </MenuSelect>
+            </Select.Root>
+          </Flex>
+          <Flex direction="column" gap="1">
+            <Text size="2" color="gray">{m.aspect}</Text>
+            <Select.Root value={aspect} onValueChange={(value) => setAspect(value as NesAspect)}>
+              <Select.Trigger style={{ width: '100%' }} />
+              <MenuSelect>
+                <Select.Item value="16:9">16:9</Select.Item>
+                <Select.Item value="4:3">4:3</Select.Item>
+                <Select.Item value="native">{m.native}</Select.Item>
+              </MenuSelect>
+            </Select.Root>
+          </Flex>
+        </section>
+        <section className="drawer-section">
+          <Text className="drawer-section-title" size="2">{m.advancedSection}</Text>
+          <Flex direction="column" gap="1">
+            <Text size="2" color="gray">{m.core}</Text>
+            <Select.Root value={selectedCore} onValueChange={applyCore}>
+              <Select.Trigger aria-label={m.core} style={{ width: '100%' }} />
+              <MenuSelect>
+                <Select.Item value="js">{CORE_LABEL.js}</Select.Item>
+                <Select.Item value="wasm">{CORE_LABEL.wasm}</Select.Item>
+              </MenuSelect>
+            </Select.Root>
+            <Text size="1" color="gray">{m.coreActive(CORE_LABEL[activeCore])}</Text>
+            <Text size="1" color={selectedCore === activeCore ? 'gray' : 'orange'}>{m.coreRestart}</Text>
+            {coreError ? <Text size="1" color="red">{m.coreSettingFailed}</Text> : null}
+          </Flex>
+          <Flex direction="column" gap="1">
+            <Text size="2" color="gray">{m.execution}</Text>
+            <Select.Root value={selectedMode} onValueChange={applyMode}>
+              <Select.Trigger aria-label={m.execution} style={{ width: '100%' }} />
+              <MenuSelect>
+                <Select.Item value="main">{m.executionMain}</Select.Item>
+                <Select.Item value="worker">{m.executionWorker}</Select.Item>
+              </MenuSelect>
+            </Select.Root>
+            <Text size="1" color="gray">{m.coreActive(configuration.mode === 'worker' ? m.executionWorker : m.executionMain)}</Text>
+            <Text size="1" color={selectedMode === configuration.mode ? 'gray' : 'orange'}>{m.coreRestart}</Text>
+            {modeError ? <Text size="1" color="red">{m.executionSettingFailed}</Text> : null}
+          </Flex>
+        </section>
         <Button asChild variant="soft" color="gray">
           <Link href={homeHref}>{m.backHome}</Link>
         </Button>

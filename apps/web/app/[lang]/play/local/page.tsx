@@ -3,7 +3,7 @@
 import { Button, Flex, Heading, Text } from '@radix-ui/themes';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { Emulator } from '@/components/Emulator';
 import { LanguageSwitch } from '@/components/SiteHeader';
 import { useI18n } from '@/app/providers';
@@ -16,6 +16,8 @@ export default function LocalPlayPage() {
   const [rom, setRom] = useState<ArrayBuffer | null>(null);
   const [title, setTitle] = useState(m.localRom);
   const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function onFile(file: File | undefined) {
     if (!file) {
@@ -36,6 +38,12 @@ export default function LocalPlayPage() {
     }
   }
 
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    void onFile(event.dataTransfer.files?.[0]);
+  }
+
   if (rom) {
     return (
       <Emulator
@@ -47,9 +55,9 @@ export default function LocalPlayPage() {
   }
 
   return (
-    <Flex className="page-shell" direction="column" gap="4" p="4">
-      <Flex justify="between" align="center">
-        <Heading size="6">{m.localRom}</Heading>
+    <main className="page-shell local-page">
+      <Flex className="local-head" justify="between" align="center">
+        <Heading size="7" as="h2">{m.localRom}</Heading>
         <Flex align="center" gap="3">
           <LanguageSwitch />
           <Button asChild variant="soft" color="gray">
@@ -57,25 +65,47 @@ export default function LocalPlayPage() {
           </Button>
         </Flex>
       </Flex>
-      <Text color="gray">{m.fileStaysLocal}</Text>
-      <Flex align="center" gap="3">
-        <Button asChild>
-          <label>
-            {m.pickNesFile}
-            <input
-              type="file"
-              accept=".nes,.NES,application/octet-stream"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                void onFile(file);
-              }}
-            />
-          </label>
-        </Button>
-        {error ? <Text color="red">{error}</Text> : null}
-      </Flex>
-    </Flex>
+      <section className="local-intro">
+        <span className="eyebrow">{m.localPrivacy}</span>
+        <Heading size="8" as="h1">{m.localRom}</Heading>
+        <Text size="4" color="gray">{m.fileStaysLocal}</Text>
+      </section>
+      <div
+        className={`rom-dropzone${dragging ? ' is-dragging' : ''}`}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDragging(false);
+          }
+        }}
+        onDrop={onDrop}
+      >
+        <button type="button" className="dropzone-action" onClick={() => fileInputRef.current?.click()}>
+          <span className="cartridge-icon" aria-hidden="true">
+            <i />
+            <b>NES</b>
+          </span>
+          <strong>{m.dropNesFile}</strong>
+          <span>{m.dropNesHint}</span>
+          <small>{m.localPrivacy}</small>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".nes,.NES,application/octet-stream"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            void onFile(file);
+          }}
+        />
+      </div>
+      {error ? <Text className="local-error" color="red">{error}</Text> : null}
+    </main>
   );
 }

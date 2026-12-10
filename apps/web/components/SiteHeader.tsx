@@ -14,7 +14,7 @@ function Logo() {
   return (
     <>
       <img src="/icon.svg" alt="NES Simulator" width={28} height={28} />
-      NES Simulator
+      <span className="brand-name">NES Simulator</span>
     </>
   );
 }
@@ -66,15 +66,18 @@ export function LanguageSwitch({ reload = false }: { reload?: boolean }) {
 export function SiteHeader({ reload = false }: { reload?: boolean }) {
   const { locale, m } = useI18n();
   return (
-    <Flex className="site-header" align="center" justify="between" px="4" py="3" style={{ borderBottom: '1px solid #333' }}>
-      <Heading as="h2" size="5">
+    <Flex className="site-header" align="center" justify="between">
+      <Heading className="site-brand" as="h2" size="5">
         <NavLink href={localePath(locale, '/')} reload={reload} style={logoStyle}>
           <Logo />
         </NavLink>
       </Heading>
-      <Flex gap="4" align="center">
+      <Flex className="header-nav" gap="4" align="center">
+        <NavLink href={localePath(locale, '/#library')} reload={reload}>{m.gameList}</NavLink>
         <LanguageSwitch reload={reload} />
-        <NavLink href={localePath(locale, '/play/local')} reload={reload}>{m.localRom}</NavLink>
+        <NavLink href={localePath(locale, '/play/local')} reload={reload}>
+          <span className="header-rom-link">{m.localRom}</span>
+        </NavLink>
       </Flex>
     </Flex>
   );

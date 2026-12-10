@@ -16,7 +16,7 @@ export function useI18n() {
 export function Providers({ locale, children }: { locale: Locale; children: ReactNode }) {
   return (
     <I18nContext.Provider value={{ locale, m: messagesFor(locale) }}>
-      <Theme appearance="dark" accentColor="orange" grayColor="sand" radius="medium">
+      <Theme appearance="dark" accentColor="orange" grayColor="sand" radius="large">
         {children}
       </Theme>
     </I18nContext.Provider>

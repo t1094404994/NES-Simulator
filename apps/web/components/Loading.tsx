@@ -1,14 +1,19 @@
 'use client';
 
-import { Flex, Spinner, Text } from '@radix-ui/themes';
+import { Text } from '@radix-ui/themes';
 import { useI18n } from '@/app/providers';
 
 export function Loading({ label }: { label?: string }) {
   const { m } = useI18n();
   return (
-    <Flex className="loading-screen" direction="column" align="center" justify="center" gap="3">
-      <Spinner size="3" />
+    <div className="loading-screen">
+      <div className="loading-mark" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
       <Text color="gray">{label ?? m.loading}</Text>
-    </Flex>
+    </div>
   );
 }

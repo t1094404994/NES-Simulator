@@ -6,6 +6,12 @@ export type Messages = {
   siteDescription: string;
   homeTitle: string;
   homeLead: string;
+  homeEyebrow: string;
+  heroTitle: string;
+  browseGames: string;
+  gameCount: (count: number) => string;
+  instantPlay: string;
+  browserReady: string;
   keywords: string[];
   gameList: string;
   gameListName: string;
@@ -27,6 +33,9 @@ export type Messages = {
   back: string;
   fileStaysLocal: string;
   pickNesFile: string;
+  dropNesFile: string;
+  dropNesHint: string;
+  localPrivacy: string;
   readFileFailed: string;
   pageNotFoundTitle: string;
   pageNotFoundDescription: string;
@@ -60,6 +69,9 @@ export type Messages = {
   audioOn: string;
   audioOff: string;
   pixels: string;
+  controlsSection: string;
+  displaySection: string;
+  advancedSection: string;
   fit: string;
   renderer: string;
   aspect: string;
@@ -71,6 +83,7 @@ export type Messages = {
   padLeft: string;
   padRight: string;
   loading: string;
+  pressToStart: string;
   chinese: string;
   english: string;
 };
@@ -79,6 +92,12 @@ const zh: Messages = {
   siteDescription: '免费在线 NES / FC 红白机模拟器。在浏览器里打开游戏库直接游玩，也可以选择本地 ROM，无需安装。',
   homeTitle: 'NES Simulator：在线红白机模拟器',
   homeLead: '在浏览器里直接游玩 FC / NES 游戏，支持键盘和手柄。也可以打开本地 ROM，文件不会上传。手机和电脑都能玩。',
+  homeEyebrow: '重温 8-bit 时代',
+  heroTitle: '把童年经典，\n装进浏览器。',
+  browseGames: '浏览游戏',
+  gameCount: (count) => `${count} 款游戏`,
+  instantPlay: '打开即玩',
+  browserReady: '无需安装 · 支持键盘与手柄',
   keywords: ['NES', 'FC', '红白机', '模拟器', '在线游戏'],
   gameList: '游戏列表',
   gameListName: 'NES Simulator 游戏列表',
@@ -100,6 +119,9 @@ const zh: Messages = {
   back: '返回',
   fileStaysLocal: '文件只在浏览器里运行，不会上传。',
   pickNesFile: '选择 .nes 文件',
+  dropNesFile: '拖入你的 .nes 文件',
+  dropNesHint: '或点击这里从设备中选择',
+  localPrivacy: '100% 本地运行，不上传 ROM',
   readFileFailed: '读取文件失败',
   pageNotFoundTitle: '页面不存在',
   pageNotFoundDescription: '这个地址没有对应的页面。',
@@ -133,6 +155,9 @@ const zh: Messages = {
   audioOn: '声音：开',
   audioOff: '声音：关',
   pixels: '像素',
+  controlsSection: '游戏控制',
+  displaySection: '画面显示',
+  advancedSection: '高级设置',
   fit: '适应',
   renderer: '渲染',
   aspect: '画面',
@@ -144,6 +169,7 @@ const zh: Messages = {
   padLeft: '左',
   padRight: '右',
   loading: '加载中',
+  pressToStart: '点击开始，唤醒 8-bit 记忆',
   chinese: '中文',
   english: 'EN',
 };
@@ -152,6 +178,12 @@ const en: Messages = {
   siteDescription: 'Free online NES / Famicom emulator. Play the game library in your browser, or open a local ROM. No install.',
   homeTitle: 'NES Simulator: Online NES Emulator',
   homeLead: 'Play NES games in your browser with a keyboard or gamepad. You can also open a local ROM; the file stays on your device. It works on phones and computers.',
+  homeEyebrow: 'The 8-bit era, replayed',
+  heroTitle: 'Classic games.\nRight in your browser.',
+  browseGames: 'Browse games',
+  gameCount: (count) => `${count} games`,
+  instantPlay: 'Play instantly',
+  browserReady: 'No install · Keyboard and gamepad ready',
   keywords: ['NES', 'Famicom', 'emulator', 'online', 'ROM'],
   gameList: 'Games',
   gameListName: 'NES Simulator games',
@@ -173,6 +205,9 @@ const en: Messages = {
   back: 'Back',
   fileStaysLocal: 'The file stays in your browser and is not uploaded.',
   pickNesFile: 'Choose a .nes file',
+  dropNesFile: 'Drop your .nes file here',
+  dropNesHint: 'or click to choose one from your device',
+  localPrivacy: 'Runs 100% locally. Your ROM is not uploaded.',
   readFileFailed: 'Could not read the file',
   pageNotFoundTitle: 'Page not found',
   pageNotFoundDescription: 'This address does not match a page.',
@@ -206,6 +241,9 @@ const en: Messages = {
   audioOn: 'Audio: on',
   audioOff: 'Audio: off',
   pixels: 'Pixels',
+  controlsSection: 'Game controls',
+  displaySection: 'Display',
+  advancedSection: 'Advanced',
   fit: 'Fit',
   renderer: 'Renderer',
   aspect: 'Picture',
@@ -217,6 +255,7 @@ const en: Messages = {
   padLeft: 'Left',
   padRight: 'Right',
   loading: 'Loading',
+  pressToStart: 'Press start and bring the 8-bit classics back',
   chinese: '中文',
   english: 'EN',
 };
