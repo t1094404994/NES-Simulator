@@ -1,9 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { useI18n } from '@/app/providers';
 import { localePath } from '@/lib/i18n';
+import { GameCover } from './GameCover';
+import { TransitionLink } from './TransitionLink';
 import { VirtualPad, type PadButton } from './VirtualPad';
 
 function IconBack() {
@@ -34,6 +35,8 @@ export function PlayShell({
   onButton,
   onMenu,
   menu,
+  coverTransitionName,
+  starting = false,
 }: {
   title: string;
   coverUrl?: string | null;
@@ -43,14 +46,16 @@ export function PlayShell({
   onButton?: (button: PadButton, pressed: boolean) => void;
   onMenu?: () => void;
   menu?: ReactNode;
+  coverTransitionName?: string;
+  starting?: boolean;
 }) {
   const { locale, m } = useI18n();
   return (
-    <div className="emulator">
+    <div className={`emulator${starting ? ' is-starting' : ''}`}>
       <div className="play-top">
-        <Link href={localePath(locale, '/')} className="play-icon-btn" aria-label={m.backAria}>
+        <TransitionLink href={localePath(locale, '/')} className="play-icon-btn" aria-label={m.backAria}>
           <IconBack />
-        </Link>
+        </TransitionLink>
         <h1 className="play-title">{title}</h1>
         <button type="button" className="play-icon-btn" aria-label={m.settingsAria} onClick={onMenu} disabled={!onMenu}>
           <IconSettings />
@@ -59,8 +64,21 @@ export function PlayShell({
       <div className="play-layout">
         <div className="stage-fit">
           <div ref={stageRef} className="stage" style={stageStyle}>
-            {stage}
-            {coverUrl ? <img className="stage-cover" src={coverUrl} alt="" /> : null}
+            {stage ?? (
+              <div className="stage-skeleton" aria-label={m.loading}>
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+            {coverUrl ? (
+              <GameCover
+                className="stage-cover"
+                src={coverUrl}
+                title={title}
+                transitionName={coverTransitionName}
+              />
+            ) : null}
           </div>
         </div>
         <VirtualPad onButton={onButton} />

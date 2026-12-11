@@ -1,12 +1,12 @@
 'use client';
 
 import { Flex, Heading } from '@radix-ui/themes';
-import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, type CSSProperties, type ReactNode } from 'react';
 import { localePath, stripLocale, type Locale } from '@/lib/i18n';
 import { useI18n } from '@/app/providers';
 import { HardLink } from './HardLink';
+import { TransitionLink } from './TransitionLink';
 
 const logoStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8 };
 
@@ -31,9 +31,9 @@ function NavLink({ href, reload, children, style, current }: {
     return <HardLink href={href} style={style} current={current} className={className}>{children}</HardLink>;
   }
   return (
-    <Link href={href} style={style} aria-current={current ? 'page' : undefined} className={className}>
+    <TransitionLink href={href} style={style} aria-current={current ? 'page' : undefined} className={className}>
       {children}
-    </Link>
+    </TransitionLink>
   );
 }
 

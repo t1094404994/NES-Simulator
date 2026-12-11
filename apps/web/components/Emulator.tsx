@@ -20,16 +20,17 @@ import {
   type NesRendererKind,
   type WasmModule,
 } from 'nes-simulator';
-import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useI18n } from '@/app/providers';
 import { deleteBattery, readBattery, writeBattery } from '@/lib/batterySave';
 import { readCorePreference, writeCorePreference, readExecutionMode, writeExecutionMode, type CoreKind, type ExecutionMode } from '@/lib/corePreference';
 import { WorkerNes } from '@/lib/workerNes';
 import { localePath, translateError } from '@/lib/i18n';
+import { readPlayerPreferences, writePlayerPreferences, type PlayerPreferences } from '@/lib/uiPreferences';
 import { LanguageSwitch } from './SiteHeader';
 import { Drawer, useDrawerContainer } from './Drawer';
 import { PlayShell } from './PlayShell';
+import { TransitionLink } from './TransitionLink';
 import { type PadButton } from './VirtualPad';
 
 const ASPECT_PARTS: Record<NesAspect, readonly [number, number]> = {
@@ -84,6 +85,7 @@ type EmulatorProps = {
   rom: ArrayBuffer;
   title: string;
   coverUrl?: string | null;
+  coverTransitionName?: string;
   onError?: (message: string) => void;
 };
 
@@ -134,6 +136,7 @@ function EmulatorPlayer({
   rom,
   title,
   coverUrl,
+  coverTransitionName,
   onError,
   configuration,
 }: EmulatorProps & { configuration: { core: CoreKind; mode: ExecutionMode; module: WasmModule | null } }) {
@@ -165,6 +168,8 @@ function EmulatorPlayer({
   const [selectedMode, setSelectedMode] = useState<ExecutionMode>(configuration.mode);
   const [coreError, setCoreError] = useState(false);
   const [modeError, setModeError] = useState(false);
+  const [preferenceError, setPreferenceError] = useState(false);
+  const [coverVisible, setCoverVisible] = useState(true);
   const debugRef = useRef(debug);
   const flushSaveRef = useRef<() => void>(() => {});
   const discardSaveRef = useRef<() => void>(() => {});
@@ -196,8 +201,25 @@ function EmulatorPlayer({
   useEffect(() => {
     const found = detectRenderers();
     setRenderers(found);
-    setRenderer(found[0] ?? '2d');
+    try {
+      const saved = readPlayerPreferences(window.localStorage);
+      const savedRenderer = found.find((item) => item === saved.renderer);
+      setSpeed(saved.speed);
+      setAudioEnabled(saved.audioEnabled);
+      setScale(saved.scale);
+      setAspect(saved.aspect as NesAspect);
+      setRenderer(savedRenderer ?? found[0] ?? '2d');
+    } catch {
+      setRenderer(found[0] ?? '2d');
+      setPreferenceError(true);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!started) return;
+    const timer = window.setTimeout(() => setCoverVisible(false), 360);
+    return () => window.clearTimeout(timer);
+  }, [started]);
 
   useEffect(() => {
     const audio = new NesAudioOut();
@@ -400,6 +422,17 @@ function EmulatorPlayer({
   }, [scale]);
 
   useEffect(() => {
+    const multiplier = Number(speed);
+    nesRef.current?.setSpeed(multiplier);
+    audioRef.current?.setSpeed(multiplier);
+  }, [speed]);
+
+  useEffect(() => {
+    nesRef.current?.setAudioEnabled(audioEnabled);
+    audioRef.current?.setAudioEnabled(audioEnabled);
+  }, [audioEnabled]);
+
+  useEffect(() => {
     nesRef.current?.setDebug(debug);
   }, [debug]);
 
@@ -445,6 +478,7 @@ function EmulatorPlayer({
     const multiplier = Number(value);
     nesRef.current?.setSpeed(multiplier);
     audioRef.current?.setSpeed(multiplier);
+    savePlayerPreferences({ speed: value });
   }
 
   function toggleAudio() {
@@ -452,6 +486,23 @@ function EmulatorPlayer({
     setAudioEnabled(enabled);
     nesRef.current?.setAudioEnabled(enabled);
     audioRef.current?.setAudioEnabled(enabled);
+    savePlayerPreferences({ audioEnabled: enabled });
+  }
+
+  function savePlayerPreferences(patch: Partial<PlayerPreferences>) {
+    try {
+      writePlayerPreferences(window.localStorage, {
+        speed,
+        audioEnabled,
+        scale,
+        renderer,
+        aspect,
+        ...patch,
+      });
+      setPreferenceError(false);
+    } catch {
+      setPreferenceError(true);
+    }
   }
 
   function applyCore(value: string) {
@@ -515,7 +566,9 @@ function EmulatorPlayer({
   return (
     <PlayShell
       title={title}
-      coverUrl={started ? null : coverUrl}
+      coverUrl={coverVisible ? coverUrl : null}
+      coverTransitionName={coverTransitionName}
+      starting={started && coverVisible}
       stageRef={stageRef}
       stageStyle={stageStyle(aspect)}
       onMenu={() => setMenuOpen(true)}
@@ -584,12 +637,16 @@ function EmulatorPlayer({
               </MenuSelect>
             </Select.Root>
           </Flex>
+          {preferenceError ? <Text size="1" color="red">{m.preferenceFailed}</Text> : null}
         </section>
         <section className="drawer-section">
           <Text className="drawer-section-title" size="2">{m.displaySection}</Text>
           <Flex direction="column" gap="1">
             <Text size="2" color="gray">{m.pixels}</Text>
-            <Select.Root value={scale} onValueChange={setScale}>
+            <Select.Root value={scale} onValueChange={(value) => {
+              setScale(value);
+              savePlayerPreferences({ scale: value });
+            }}>
               <Select.Trigger style={{ width: '100%' }} />
               <MenuSelect>
                 <Select.Item value="fit">{m.fit}</Select.Item>
@@ -602,7 +659,10 @@ function EmulatorPlayer({
           </Flex>
           <Flex direction="column" gap="1">
             <Text size="2" color="gray">{m.renderer}</Text>
-            <Select.Root value={renderer} onValueChange={(value) => setRenderer(value as NesRendererKind)}>
+            <Select.Root value={renderer} onValueChange={(value) => {
+              setRenderer(value as NesRendererKind);
+              savePlayerPreferences({ renderer: value });
+            }}>
               <Select.Trigger style={{ width: '100%' }} />
               <MenuSelect>
                 {renderers.map((kind) => (
@@ -613,7 +673,10 @@ function EmulatorPlayer({
           </Flex>
           <Flex direction="column" gap="1">
             <Text size="2" color="gray">{m.aspect}</Text>
-            <Select.Root value={aspect} onValueChange={(value) => setAspect(value as NesAspect)}>
+            <Select.Root value={aspect} onValueChange={(value) => {
+              setAspect(value as NesAspect);
+              savePlayerPreferences({ aspect: value });
+            }}>
               <Select.Trigger style={{ width: '100%' }} />
               <MenuSelect>
                 <Select.Item value="16:9">16:9</Select.Item>
@@ -653,7 +716,7 @@ function EmulatorPlayer({
           </Flex>
         </section>
         <Button asChild variant="soft" color="gray">
-          <Link href={homeHref}>{m.backHome}</Link>
+          <TransitionLink href={homeHref}>{m.backHome}</TransitionLink>
         </Button>
       </Drawer>
       }

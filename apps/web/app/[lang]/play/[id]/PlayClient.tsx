@@ -10,6 +10,7 @@ import { loadRom, peekGame, peekRom, rememberGame } from '@/lib/playCache';
 import { trackEvent } from '@/lib/track';
 import { errorHref, readRomError } from '@/lib/rom';
 import { useI18n } from '@/app/providers';
+import { rememberRecentGame } from '@/lib/uiPreferences';
 
 function loadMessage(err: unknown): string {
   if (err instanceof Error) {
@@ -30,6 +31,10 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
   const [title, setTitle] = useState(initialGame ? gameTitle(initialGame, locale) : '');
   const [coverUrl, setCoverUrl] = useState<string | null>(initialGame?.coverUrl ? coverSrc(initialGame.coverUrl) : null);
   const trackedPlay = useRef('');
+  const game = initialGame ?? peekGame(routeKey);
+  const coverTransitionName = game
+    ? `game-cover-${game.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
+    : undefined;
 
   useEffect(() => {
     let cancel = false;
@@ -66,6 +71,11 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
       }
       if (!cancel) {
         rememberGame(game);
+        try {
+          rememberRecentGame(window.localStorage, game.id);
+        } catch {
+          // Recent play history is a best-effort local convenience.
+        }
         setTitle(gameTitle(game, locale));
         if (game.coverUrl) {
           setCoverUrl(coverSrc(game.coverUrl));
@@ -95,6 +105,7 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
       title={title || 'NES'}
       coverUrl={coverUrl}
       onError={(message) => router.replace(errorHref(locale, message))}
+      coverTransitionName={coverTransitionName}
     />
   );
 }

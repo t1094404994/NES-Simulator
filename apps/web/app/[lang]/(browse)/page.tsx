@@ -1,8 +1,8 @@
 import { gamePublicPath, gameTitle } from '@nes/shared';
 import { Button, Flex, Heading, Text } from '@radix-ui/themes';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { GameCard } from '@/components/GameCard';
+import { GameLibrary } from '@/components/GameLibrary';
+import { TransitionLink } from '@/components/TransitionLink';
 import { JsonLd } from '@/components/JsonLd';
 import { WarmEmulator } from '@/components/WarmEmulator';
 import { API_BASE } from '@/lib/api';
@@ -67,7 +67,7 @@ export default async function HomePage({ params }: HomePageProps) {
               <a href="#library">{messages.browseGames}</a>
             </Button>
             <Button className="secondary-action" asChild size="3" variant="soft">
-              <Link href={localePath(locale, '/play/local')}>{messages.pickLocalRom}</Link>
+              <TransitionLink href={localePath(locale, '/play/local')}>{messages.pickLocalRom}</TransitionLink>
             </Button>
           </Flex>
           <div className="hero-meta">
@@ -90,22 +90,7 @@ export default async function HomePage({ params }: HomePageProps) {
           </div>
         </div>
       </section>
-      <section id="library" className="library-section" aria-labelledby="library-title">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">{messages.gameCount(list.length)}</span>
-            <Heading id="library-title" size="6" as="h2">{messages.gameList}</Heading>
-          </div>
-          <Button asChild variant="soft" color="gray">
-            <Link href={localePath(locale, '/play/local')}>{messages.pickLocalRom}</Link>
-          </Button>
-        </div>
-        <div className="game-grid">
-          {list.map((game, index) => (
-            <GameCard key={game.id} game={game} index={index} />
-          ))}
-        </div>
-      </section>
+      <GameLibrary games={list} />
       {games === null ? <Text color="red">{messages.gameListFailed(API_BASE)}</Text> : null}
       {games !== null && games.length === 0 ? <Text color="gray">{messages.noGames}</Text> : null}
     </main>

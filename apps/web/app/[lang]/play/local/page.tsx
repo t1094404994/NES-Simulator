@@ -1,11 +1,11 @@
 'use client';
 
 import { Button, Flex, Heading, Text } from '@radix-ui/themes';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type DragEvent } from 'react';
 import { Emulator } from '@/components/Emulator';
 import { LanguageSwitch } from '@/components/SiteHeader';
+import { TransitionLink } from '@/components/TransitionLink';
 import { useI18n } from '@/app/providers';
 import { localePath } from '@/lib/i18n';
 import { errorHref, readRomError } from '@/lib/rom';
@@ -61,7 +61,7 @@ export default function LocalPlayPage() {
         <Flex align="center" gap="3">
           <LanguageSwitch />
           <Button asChild variant="soft" color="gray">
-            <Link href={localePath(locale, '/')}>{m.back}</Link>
+            <TransitionLink href={localePath(locale, '/')}>{m.back}</TransitionLink>
           </Button>
         </Flex>
       </Flex>

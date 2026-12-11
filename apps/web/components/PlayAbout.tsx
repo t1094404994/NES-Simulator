@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { localePath, messagesFor, type Locale } from '@/lib/i18n';
+import { TransitionLink } from './TransitionLink';
 
 export function PlayAbout({
   name,
@@ -20,10 +20,10 @@ export function PlayAbout({
       <p>{messages.keyboardHelp}</p>
       <p>{messages.gamepadHelp}</p>
       <p className="play-about-links">
-        <Link href={localePath(locale, '/')}>{messages.backToLibrary}</Link>
-        <Link href={localePath(other, path)} hrefLang={other === 'zh' ? 'zh-CN' : 'en'}>
+        <TransitionLink href={localePath(locale, '/')}>{messages.backToLibrary}</TransitionLink>
+        <TransitionLink href={localePath(other, path)} hrefLang={other === 'zh' ? 'zh-CN' : 'en'}>
           {messages.playOtherLanguage}
-        </Link>
+        </TransitionLink>
       </p>
     </section>
   );

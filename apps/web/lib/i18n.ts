@@ -12,6 +12,19 @@ export type Messages = {
   gameCount: (count: number) => string;
   instantPlay: string;
   browserReady: string;
+  continuePlaying: string;
+  lastPlayed: string;
+  searchGames: string;
+  searchPlaceholder: string;
+  sortBy: string;
+  sortRecent: string;
+  sortTitle: string;
+  libraryView: string;
+  viewComfortable: string;
+  viewCompact: string;
+  noSearchResults: string;
+  clearSearch: string;
+  preferenceFailed: string;
   keywords: string[];
   gameList: string;
   gameListName: string;
@@ -98,6 +111,19 @@ const zh: Messages = {
   gameCount: (count) => `${count} 款游戏`,
   instantPlay: '打开即玩',
   browserReady: '无需安装 · 支持键盘与手柄',
+  continuePlaying: '继续游玩',
+  lastPlayed: '最近启动',
+  searchGames: '搜索游戏',
+  searchPlaceholder: '搜索游戏名称…',
+  sortBy: '排序',
+  sortRecent: '最近添加',
+  sortTitle: '名称',
+  libraryView: '游戏列表视图',
+  viewComfortable: '舒适',
+  viewCompact: '紧凑',
+  noSearchResults: '没有找到匹配的游戏',
+  clearSearch: '清除搜索',
+  preferenceFailed: '无法读取或保存界面偏好，当前设置仅对本次访问生效。',
   keywords: ['NES', 'FC', '红白机', '模拟器', '在线游戏'],
   gameList: '游戏列表',
   gameListName: 'NES Simulator 游戏列表',
@@ -184,6 +210,19 @@ const en: Messages = {
   gameCount: (count) => `${count} games`,
   instantPlay: 'Play instantly',
   browserReady: 'No install · Keyboard and gamepad ready',
+  continuePlaying: 'Continue playing',
+  lastPlayed: 'Recently played',
+  searchGames: 'Search games',
+  searchPlaceholder: 'Search game names…',
+  sortBy: 'Sort',
+  sortRecent: 'Recently added',
+  sortTitle: 'Title',
+  libraryView: 'Library view',
+  viewComfortable: 'Comfortable',
+  viewCompact: 'Compact',
+  noSearchResults: 'No matching games found',
+  clearSearch: 'Clear search',
+  preferenceFailed: 'Could not read or save interface preferences. Changes apply for this visit only.',
   keywords: ['NES', 'Famicom', 'emulator', 'online', 'ROM'],
   gameList: 'Games',
   gameListName: 'NES Simulator games',
