@@ -62,6 +62,17 @@ docker compose up --build
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 ```
 
+仅更新指定的生产服务：
+
+```bash
+deploy/update.sh web               # Web
+deploy/update.sh server            # Node 后台
+deploy/update.sh admin             # 管理后台
+deploy/update.sh nginx             # Nginx
+deploy/update.sh web server        # 一次更新多个服务
+deploy/update.sh all               # 更新全部服务
+```
+
 ## 数据
 
 后台使用 Prisma 和 SQLite：
