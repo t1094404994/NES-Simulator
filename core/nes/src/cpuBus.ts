@@ -1,3 +1,4 @@
+import { applyPrgCheat, type PrgCheat } from './gameGenie';
 import { CpuRam } from './cpuRam';
 import {CartridgeReader} from './cartridge';
 import { Cpu } from './cpu';
@@ -22,6 +23,7 @@ export class CpuBus{
   private controllerR:Controller;
   // 简易 open bus：不可读的 PPU 寄存器应返回总线残留值，而非 warn
   private openBus:number;
+  private cheats: readonly PrgCheat[] = [];
   constructor(){
     this.cpuRam=new CpuRam();
     this.openBus=0;
@@ -73,6 +75,10 @@ export class CpuBus{
 
   public importRam(data: Uint8Array): void {
     this.cpuRam.replace(data);
+  }
+
+  public setCheats(cheats: readonly PrgCheat[]): void {
+    this.cheats = cheats;
   }
   //清除
   public clear():void{
@@ -139,6 +145,7 @@ export class CpuBus{
     }
     else{
       value=this.cartridgeReader.mapper.cpuReadRpg(busAddress);
+      if (this.cheats.length) value = applyPrgCheat(busAddress, value, this.cheats);
     }
     this.openBus=value&0xff;
     return this.openBus;

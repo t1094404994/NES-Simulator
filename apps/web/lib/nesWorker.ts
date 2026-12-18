@@ -144,6 +144,7 @@ async function handle(request: WorkerRequest): Promise<void> {
     case 'import': nes.importSave(request.bytes); break;
     case 'exportState': send({ type: 'state', bytes: nes.exportState() }); break;
     case 'importState': nes.importState(request.bytes); break;
+    case 'setCheats': send({ type: 'cheats', ok: nes.setCheats(request.cheats) }); break;
     case 'snapshot': send({ type: 'snapshot', save: hasChanges ? nes.exportSave() : null }); break;
     case 'dispose':
       stopTick();

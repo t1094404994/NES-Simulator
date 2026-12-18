@@ -12,10 +12,12 @@ import {
   PLAYER2_KEY_MAP,
   detectRenderers,
   openPresenter,
+  parseCheatList,
   romSaveKey,
   type NesAspect,
   type NesFrame,
   type NesPixelScale,
+  type PrgCheat,
   type NesPresenter,
   type NesRendererKind,
   type WasmModule,
@@ -83,6 +85,21 @@ function MenuSelect({ children }: { children: ReactNode }) {
       {children}
     </Select.Content>
   );
+}
+
+function paintShot(frame: NesFrame, dest: Uint8ClampedArray): void {
+  if (frame.keyframe) {
+    dest.set(frame.rgba);
+    return;
+  }
+  for (const tile of frame.tiles) {
+    for (let row = 0; row < 8; row += 1) {
+      dest.set(
+        tile.rgba.subarray(row * 32, row * 32 + 32),
+        ((tile.y * 8 + row) * 256 + tile.x * 8) * 4,
+      );
+    }
+  }
 }
 
 function stageStyle(aspect: NesAspect): CSSProperties {
@@ -185,6 +202,8 @@ function EmulatorPlayer({
   const [swapNote, setSwapNote] = useState('');
   const [binding, setBinding] = useState<NesButton | null>(null);
   const [stateNote, setStateNote] = useState('');
+  const [cheatText, setCheatText] = useState('');
+  const [touch2p, setTouch2p] = useState(false);
   const [modeError, setModeError] = useState(false);
   const [preferenceError, setPreferenceError] = useState(false);
   const [coverVisible, setCoverVisible] = useState(true);
@@ -193,6 +212,11 @@ function EmulatorPlayer({
   const discardSaveRef = useRef<() => void>(() => {});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keyMapRef = useRef<Record<string, NesButton>>({ ...PLAYER1_KEY_MAP });
+  const cheatsRef = useRef<PrgCheat[]>([]);
+  const rewindRef = useRef<Uint8Array[]>([]);
+  const rewindLock = useRef(false);
+  const shotRef = useRef(new Uint8ClampedArray(256 * 240 * 4));
+  const shotReadyRef = useRef(false);
   const bindingRef = useRef<NesButton | null>(null);
   const moduleRef = useRef<WasmModule | null>(configuration.module);
   const runtimeRef = useRef(configuration);
@@ -246,6 +270,8 @@ function EmulatorPlayer({
   }, [started]);
 
   useEffect(() => {
+    rewindRef.current = [];
+    shotReadyRef.current = false;
     const audio = new NesAudioOut();
     let nes: Nes | WasmNes | WorkerNes;
     try {
@@ -324,7 +350,12 @@ function EmulatorPlayer({
           const saved = await readBattery(saveKey);
           if (saved && !cancelled) nes.importSave(saved);
         }
-        if (!cancelled) { nes.requestKeyframe(); nes.redraw(); setReady(true); }
+        if (!cancelled) {
+          void Promise.resolve(nes.setCheats(cheatsRef.current));
+          nes.requestKeyframe();
+          nes.redraw();
+          setReady(true);
+        }
       } catch (err) {
         if (cancelled) return;
         const message = err instanceof Error && err.message ? err.message : 'LOAD_FAILED';
@@ -423,7 +454,11 @@ function EmulatorPlayer({
       next.setPixelScale(toPixelScale(scaleRef.current));
       presenter = next;
       screenRef.current = next;
-      drawRef.current = (frame) => next.draw(frame);
+      drawRef.current = (frame) => {
+        paintShot(frame, shotRef.current);
+        shotReadyRef.current = true;
+        next.draw(frame);
+      };
       const rect = stage.getBoundingClientRect();
       next.resize(rect.width, rect.height);
       nes.requestKeyframe();
@@ -591,6 +626,25 @@ function EmulatorPlayer({
     return () => window.cancelAnimationFrame(frame);
   }, [started]);
 
+  useEffect(() => {
+    if (!started || paused) return;
+    let pending = false;
+    const timer = window.setInterval(() => {
+      const nes = nesRef.current;
+      if (!nes || pending || rewindLock.current) return;
+      pending = true;
+      void Promise.resolve(nes.exportState()).then((bytes) => {
+        if (rewindLock.current) return;
+        const ring = rewindRef.current;
+        ring.push(bytes.slice());
+        if (ring.length > 30) ring.shift();
+      }).catch(() => undefined).finally(() => {
+        pending = false;
+      });
+    }, 400);
+    return () => window.clearInterval(timer);
+  }, [paused, started]);
+
   async function swapRuntime(core: CoreKind, mode: ExecutionMode) {
     const previous = nesRef.current;
     const audio = audioRef.current;
@@ -629,6 +683,8 @@ function EmulatorPlayer({
       const ok = await next.loadRom(rom.slice(0));
       if (!ok) throw new Error('UNRECOGNIZED_ROM');
       next.importState(state);
+      void Promise.resolve(next.setCheats(cheatsRef.current));
+      rewindRef.current = [];
       if (previous instanceof WorkerNes) void previous.finish();
       else previous.dispose();
       nesRef.current = next;
@@ -702,6 +758,64 @@ function EmulatorPlayer({
     }
   }
 
+  async function rewind() {
+    const nes = nesRef.current;
+    const bytes = rewindRef.current.pop();
+    if (!nes || !bytes) {
+      setStateNote(m.rewindEmpty);
+      return;
+    }
+    rewindLock.current = true;
+    try {
+      nes.importState(bytes);
+      nes.requestKeyframe();
+      nes.redraw();
+      setStateNote(m.rewind);
+    } catch {
+      setStateNote(m.stateFailed);
+    } finally {
+      window.setTimeout(() => {
+        rewindLock.current = false;
+      }, 500);
+    }
+  }
+
+  function screenshot() {
+    if (!shotReadyRef.current) {
+      setStateNote(m.stateFailed);
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 240;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.putImageData(new ImageData(shotRef.current.slice(), 256, 240), 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${title}.png`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setStateNote(m.screenshotSaved);
+    });
+  }
+
+  async function applyCheats() {
+    const parsed = parseCheatList(cheatText);
+    cheatsRef.current = parsed.cheats;
+    const nes = nesRef.current;
+    if (!nes) return;
+    const ok = await Promise.resolve(nes.setCheats(parsed.cheats));
+    if (!ok) {
+      setStateNote(m.cheatsUnsupported);
+      return;
+    }
+    setStateNote(parsed.rejected ? `${m.cheatsApplied(parsed.cheats.length)} · ${m.cheatsRejected(parsed.rejected)}` : m.cheatsApplied(parsed.cheats.length));
+  }
+
   function toggleFullscreen() {
     const stage = stageRef.current;
     if (!stage) return;
@@ -754,8 +868,9 @@ function EmulatorPlayer({
       stageRef={stageRef}
       stageStyle={stageStyle(aspect)}
       onMenu={() => setMenuOpen(true)}
-      onButton={(button, pressed) => {
-        nesRef.current?.setButton(1, PAD_TO_NES[button], pressed);
+      touchPlayers={touch2p ? 2 : 1}
+      onButton={(button, pressed, player) => {
+        nesRef.current?.setButton(player, PAD_TO_NES[button], pressed);
       }}
       stage={
         <>
@@ -805,7 +920,15 @@ function EmulatorPlayer({
               <Button variant="soft" color="gray" disabled={!ready} onClick={clearSave}>{m.clearSave}</Button>
             ) : null}
             <Button variant="soft" disabled={!ready} onClick={toggleFullscreen}>{m.fullscreen}</Button>
+            <Button variant="soft" disabled={!ready || !started} onClick={() => void rewind()}>{m.rewind}</Button>
+            <Button variant="soft" disabled={!ready || !started} onClick={screenshot}>{m.screenshot}</Button>
+            <Button variant={touch2p ? 'solid' : 'soft'} onClick={() => setTouch2p((value) => !value)}>{m.touch2p}</Button>
           </div>
+          <label className="drawer-cheats-block">
+            <Text className="drawer-section-title" size="2">{m.cheats}</Text>
+            <textarea className="drawer-cheats" value={cheatText} onChange={(event) => setCheatText(event.target.value)} placeholder={m.cheatsHint} spellCheck={false} />
+            <Button size="1" variant="soft" disabled={!ready} onClick={() => void applyCheats()}>{m.cheats}</Button>
+          </label>
           <Flex gap="2" wrap="wrap">
             {[1, 2, 3].map((slot) => (
               <Flex key={slot} gap="1">

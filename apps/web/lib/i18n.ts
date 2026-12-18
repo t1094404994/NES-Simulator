@@ -79,6 +79,16 @@ export type Messages = {
   stateFailed: string;
   swapFailed: string;
   fullscreen: string;
+  rewind: string;
+  rewindEmpty: string;
+  screenshot: string;
+  screenshotSaved: string;
+  cheats: string;
+  cheatsHint: string;
+  cheatsApplied: (count: number) => string;
+  cheatsRejected: (count: number) => string;
+  cheatsUnsupported: string;
+  touch2p: string;
   resetKeys: string;
   pressKey: string;
   sortPopular: string;
@@ -233,6 +243,16 @@ const zh: Messages = {
   stateFailed: '即时存档失败',
   swapFailed: '切换没有生效，仍使用原来的核心',
   fullscreen: '全屏',
+  rewind: '回退',
+  rewindEmpty: '还没有可回退的进度',
+  screenshot: '截图',
+  screenshotSaved: '已保存截图',
+  cheats: '金手指',
+  cheatsHint: '每行一条 Game Genie 码，或 8000:3E / 8000:3E:7F。最多 8 条。',
+  cheatsApplied: (count) => `已启用 ${count} 条`,
+  cheatsRejected: (count) => `${count} 条无法识别`,
+  cheatsUnsupported: '当前 WASM 核心还不支持金手指，请改用 JavaScript 核心',
+  touch2p: '触屏双人',
   resetKeys: '恢复默认键位',
   pressKey: '按下要绑定的键',
   coreSettingFailed: '无法保存核心设置，请检查浏览器存储权限。',
@@ -387,6 +407,16 @@ const en: Messages = {
   stateFailed: 'Could not save the state',
   swapFailed: 'The switch did not apply. The previous core is still running.',
   fullscreen: 'Full screen',
+  rewind: 'Rewind',
+  rewindEmpty: 'Nothing to rewind yet',
+  screenshot: 'Screenshot',
+  screenshotSaved: 'Screenshot saved',
+  cheats: 'Game Genie',
+  cheatsHint: 'One Game Genie code per line, or 8000:3E / 8000:3E:7F. Up to 8.',
+  cheatsApplied: (count) => `${count} active`,
+  cheatsRejected: (count) => `${count} could not be read`,
+  cheatsUnsupported: 'This WASM build has no cheat support. Switch to the JavaScript core.',
+  touch2p: 'Touch player 2',
   resetKeys: 'Reset keys',
   pressKey: 'Press a key to bind',
   coreSettingFailed: 'Could not save the core setting. Check browser storage permissions.',

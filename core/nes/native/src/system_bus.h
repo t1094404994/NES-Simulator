@@ -31,13 +31,23 @@ public:
   std::array<std::uint8_t, 256> readPage(std::uint8_t page);
   void copyRam(std::uint8_t* destination) const;
   void replaceRam(const std::uint8_t* source);
+  void setCheats(const std::uint8_t* packed, std::size_t size);
 
 private:
   Cartridge& cartridge_;
   Controller& player1_;
   Controller& player2_;
   CpuDevices& devices_;
+  struct PrgCheat {
+    std::uint16_t address = 0;
+    std::uint8_t value = 0;
+    std::uint8_t compare = 0;
+    bool hasCompare = false;
+  };
+
   std::array<std::uint8_t, 2048> ram_{};
+  std::array<PrgCheat, 8> cheats_{};
+  std::uint8_t cheatCount_ = 0;
   std::uint8_t openBus_ = 0;
 };
 

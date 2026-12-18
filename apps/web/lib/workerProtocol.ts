@@ -1,4 +1,4 @@
-import type { NesButton, NesFrameTile, NesPlayer } from 'nes-simulator';
+import type { NesButton, NesFrameTile, NesPlayer, PrgCheat } from 'nes-simulator';
 
 export type WorkerRequest =
   | { type: 'load'; rom: ArrayBuffer; core: 'js' | 'wasm' }
@@ -10,7 +10,8 @@ export type WorkerRequest =
   | { type: 'pause' | 'snapshot' | 'dispose' }
   | { type: 'import'; bytes: Uint8Array }
   | { type: 'exportState' }
-  | { type: 'importState'; bytes: Uint8Array };
+  | { type: 'importState'; bytes: Uint8Array }
+  | { type: 'setCheats'; cheats: PrgCheat[] };
 
 export type WorkerFrame = {
   keyframe: boolean;
@@ -23,5 +24,6 @@ export type WorkerResponse =
   | { type: 'tick'; steps: number; frame: WorkerFrame | null; audio: Float32Array; save: Uint8Array | null; generation?: number }
   | { type: 'snapshot'; save: Uint8Array | null }
   | { type: 'state'; bytes: Uint8Array }
+  | { type: 'cheats'; ok: boolean }
   | { type: 'disposed'; save: Uint8Array | null }
   | { type: 'error'; message: string };

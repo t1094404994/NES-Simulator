@@ -21,6 +21,13 @@ std::uint8_t SystemBus::read(std::uint16_t address) {
     if (cartridge_.routes6000()) value = cartridge_.readRam(address);
   } else if (address >= 0x8000) {
     value = cartridge_.readPrg(address);
+    for (std::uint8_t i = 0; i < cheatCount_; ++i) {
+      const auto& cheat = cheats_[i];
+      if (cheat.address == address && (!cheat.hasCompare || cheat.compare == value)) {
+        value = cheat.value;
+        break;
+      }
+    }
   }
   openBus_ = value;
   return value;
@@ -75,6 +82,22 @@ void SystemBus::copyRam(std::uint8_t* destination) const {
 
 void SystemBus::replaceRam(const std::uint8_t* source) {
   std::copy_n(source, ram_.size(), ram_.begin());
+}
+
+void SystemBus::setCheats(const std::uint8_t* packed, std::size_t size) {
+  cheatCount_ = 0;
+  if (packed == nullptr || size % 5 != 0) return;
+  const auto count = std::min<std::size_t>(size / 5, cheats_.size());
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto* item = packed + i * 5;
+    const auto address = static_cast<std::uint16_t>(item[0] | (item[1] << 8));
+    if (address < 0x8000) continue;
+    auto& cheat = cheats_[cheatCount_++];
+    cheat.address = address;
+    cheat.value = item[2];
+    cheat.compare = item[3];
+    cheat.hasCompare = item[4] != 0;
+  }
 }
 
 } // namespace nes

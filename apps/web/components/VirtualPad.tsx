@@ -6,6 +6,7 @@ import { useI18n } from '@/app/providers';
 export type PadButton = 'up' | 'down' | 'left' | 'right' | 'select' | 'start' | 'a' | 'b';
 
 interface VirtualPadProps {
+  slot?: 'p1' | 'p2';
   onButton?: (button: PadButton, pressed: boolean) => void;
 }
 
@@ -33,10 +34,10 @@ function hold(button: PadButton, onButton: VirtualPadProps['onButton']) {
   };
 }
 
-export function VirtualPad({ onButton }: VirtualPadProps) {
+export function VirtualPad({ onButton, slot = 'p1' }: VirtualPadProps) {
   const { m } = useI18n();
   return (
-    <div className="pad">
+    <div className={slot === 'p2' ? 'pad pad-p2' : 'pad'}>
       <div className="dpad">
         <button type="button" className="pad-btn pad-up" aria-label={m.padUp} {...hold('up', onButton)}>↑</button>
         <button type="button" className="pad-btn pad-left" aria-label={m.padLeft} {...hold('left', onButton)}>←</button>

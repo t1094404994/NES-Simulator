@@ -1,4 +1,5 @@
 import { NesButton } from './controller';
+import { type PrgCheat } from './gameGenie';
 import { SAMPLE_PER_FRAME, SAMPLE_PER_SEC } from './apu';
 import { CATCHUP_BUDGET_MS, catchUpLimit, FrameEncoder, type NesAudioFrame, type NesFrame, type NesFrameMode, type NesPlayer, type NesStats } from './nes';
 
@@ -28,6 +29,7 @@ export interface WasmModule {
   _nes_get_state_size?(handle: number, size: number): number;
   _nes_export_state?(handle: number, data: number, size: number): number;
   _nes_import_state?(handle: number, data: number, size: number): number;
+  _nes_set_cheats?(handle: number, data: number, size: number): number;
 }
 
 type ModuleFactory = (options?: { wasmBinary?: Uint8Array }) => Promise<WasmModule>;
@@ -189,6 +191,23 @@ export class WasmNes {
   importSave(bytes: Uint8Array): void {
     this.withBytes(bytes, (pointer) =>
       this.check(this.module._nes_import_save(this.handle, pointer, bytes.length), 'Importing save'));
+  }
+
+  setCheats(cheats: readonly PrgCheat[]): boolean {
+    const setCheats = this.module._nes_set_cheats;
+    if (!setCheats) return false;
+    const packed = new Uint8Array(cheats.length * 5);
+    cheats.forEach((cheat, index) => {
+      const offset = index * 5;
+      packed[offset] = cheat.address & 0xff;
+      packed[offset + 1] = cheat.address >> 8;
+      packed[offset + 2] = cheat.value;
+      packed[offset + 3] = cheat.compare ?? 0;
+      packed[offset + 4] = cheat.compare == null ? 0 : 1;
+    });
+    this.withBytes(packed, (pointer) =>
+      this.check(setCheats(this.handle, pointer, packed.length), 'Setting cheats'));
+    return true;
   }
 
   setButton(player: NesPlayer, button: NesButton, pressed: boolean): void {

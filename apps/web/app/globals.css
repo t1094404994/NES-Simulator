@@ -1007,6 +1007,40 @@ a {
   display: contents;
 }
 
+.play-layout.two-player {
+  --pad: clamp(36px, 8vmin, 56px);
+  grid-template-rows: minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas:
+    "stage stage"
+    "dpad actions"
+    "system system"
+    "dpad2 actions2"
+    "system2 system2";
+}
+
+.pad-p2 .dpad { grid-area: dpad2; }
+.pad-p2 .menu-keys { grid-area: system2; }
+.pad-p2 .action-keys { grid-area: actions2; }
+
+.drawer-cheats-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drawer-cheats {
+  width: 100%;
+  min-height: 88px;
+  box-sizing: border-box;
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font: inherit;
+  padding: 8px 10px;
+}
+
 .dpad {
   grid-area: dpad;
   justify-self: center;
@@ -1131,6 +1165,19 @@ a {
     grid-template-areas:
       "dpad stage actions"
       "system system system";
+    padding:
+      calc(8px + env(safe-area-inset-top))
+      calc(10px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom))
+      calc(10px + env(safe-area-inset-left));
+  }
+
+  .play-layout.two-player {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "dpad stage actions"
+      "dpad2 stage actions2"
+      "system stage system2";
     padding:
       calc(8px + env(safe-area-inset-top))
       calc(10px + env(safe-area-inset-right))

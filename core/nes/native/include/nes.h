@@ -103,6 +103,9 @@ nes_status nes_get_state_size(nes_handle* handle, size_t* size);
 nes_status nes_export_state(nes_handle* handle, uint8_t* data, size_t capacity);
 nes_status nes_import_state(nes_handle* handle, const uint8_t* data, size_t size);
 
+/* Packed Game Genie image: repeating 5 bytes of address lo, address hi, value, compare, hasCompare. At most 8. */
+nes_status nes_set_cheats(nes_handle* handle, const uint8_t* data, size_t size);
+
 /* Calls using the same handle must be serialized by the caller. */
 
 #ifdef __cplusplus

@@ -5,6 +5,7 @@ import { Ppu } from './ppu';
 import { PpuBus } from './ppuBus';
 import { Controller, NesButton } from './controller';
 import { Apu, SAMPLE_PER_FRAME, SAMPLE_PER_SEC } from './apu';
+import { type PrgCheat } from './gameGenie';
 import { applyJsTail, exportJsMachine, importJsMachine } from './jsStateConverter';
 import { CORE_JS } from './machineState';
 
@@ -437,6 +438,11 @@ export class Nes {
       return;
     }
     ram.set(bytes);
+  }
+
+  setCheats(cheats: readonly PrgCheat[]): boolean {
+    this.cpubus.setCheats(cheats);
+    return true;
   }
 
   setButton(player: NesPlayer, button: NesButton, pressed: boolean): void {

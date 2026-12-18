@@ -35,6 +35,7 @@ export function PlayShell({
   stageStyle,
   stage,
   onButton,
+  touchPlayers = 1,
   onMenu,
   menu,
   coverTransitionName,
@@ -46,7 +47,8 @@ export function PlayShell({
   stageRef?: Ref<HTMLDivElement>;
   stageStyle?: CSSProperties;
   stage?: ReactNode;
-  onButton?: (button: PadButton, pressed: boolean) => void;
+  onButton?: (button: PadButton, pressed: boolean, player: 1 | 2) => void;
+  touchPlayers?: 1 | 2;
   onMenu?: () => void;
   menu?: ReactNode;
   coverTransitionName?: string;
@@ -65,7 +67,7 @@ export function PlayShell({
           <IconSettings />
         </button>
       </div>
-      <div className="play-layout">
+      <div className={touchPlayers === 2 ? 'play-layout two-player' : 'play-layout'}>
         <div className="stage-fit">
           <div ref={stageRef} className="stage" style={stageStyle}>
             {stage ?? (
@@ -85,7 +87,10 @@ export function PlayShell({
             ) : null}
           </div>
         </div>
-        <VirtualPad onButton={onButton} />
+        <VirtualPad onButton={(button, pressed) => onButton?.(button, pressed, 1)} />
+        {touchPlayers === 2 ? (
+          <VirtualPad slot="p2" onButton={(button, pressed) => onButton?.(button, pressed, 2)} />
+        ) : null}
       </div>
       {menu}
     </div>

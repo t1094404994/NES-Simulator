@@ -1,4 +1,4 @@
-import type { NesAudioFrame, NesButton, NesFrame, NesPlayer, NesStats } from 'nes-simulator';
+import type { NesAudioFrame, NesButton, NesFrame, NesPlayer, NesStats, PrgCheat } from 'nes-simulator';
 import type { CoreKind } from './corePreference';
 import type { WorkerFrame, WorkerRequest, WorkerResponse } from './workerProtocol';
 
@@ -38,6 +38,7 @@ export class WorkerNes {
   private disposeReject: ((error: Error) => void) | null = null;
   private stateResolve: ((bytes: Uint8Array) => void) | null = null;
   private stateReject: ((error: Error) => void) | null = null;
+  private cheatResolve: ((ok: boolean) => void) | null = null;
 
   constructor(core: CoreKind) {
     this.core = core;
@@ -59,6 +60,8 @@ export class WorkerNes {
     this.disposeResolve = this.disposeReject = null;
     this.stateReject?.(error);
     this.stateResolve = this.stateReject = null;
+    this.cheatResolve?.(false);
+    this.cheatResolve = null;
     if (this.closing) this.worker.terminate();
     else this.onError?.(error);
   }
@@ -86,6 +89,11 @@ export class WorkerNes {
     if (message.type === 'state') {
       this.stateResolve?.(message.bytes);
       this.stateResolve = this.stateReject = null;
+      return;
+    }
+    if (message.type === 'cheats') {
+      this.cheatResolve?.(message.ok);
+      this.cheatResolve = null;
       return;
     }
     if (message.type === 'snapshot') {
@@ -200,6 +208,14 @@ export class WorkerNes {
       this.stateResolve = resolve;
       this.stateReject = reject;
       this.send({ type: 'exportState' });
+    });
+  }
+
+  setCheats(cheats: readonly PrgCheat[]): Promise<boolean> {
+    if (!this.loaded) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      this.cheatResolve = resolve;
+      this.send({ type: 'setCheats', cheats: cheats.slice() });
     });
   }
 

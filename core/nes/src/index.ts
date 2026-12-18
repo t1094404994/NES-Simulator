@@ -20,6 +20,8 @@ export type { OAMSprite } from './ppuBus';
 export { NametableType } from './nametableType';
 export { CartridgeReader } from './cartridge';
 export { romSaveKey } from './saveKey';
+export { decodeCheat, decodeGameGenie, parseCheatList } from './gameGenie';
+export type { PrgCheat } from './gameGenie';
 export { decodeMachineState, encodeMachineState, fnv1a } from './machineState';
 export type { MachineState } from './machineState';
 export type { Mapper } from './cartridge';

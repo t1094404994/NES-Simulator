@@ -434,6 +434,15 @@ nes_status nes_import_state(nes_handle* handle, const uint8_t* data, size_t size
   return applyState(handle, data, size);
 }
 
+nes_status nes_set_cheats(nes_handle* handle, const uint8_t* data, size_t size) {
+  if (handle == nullptr || (data == nullptr && size != 0) || size % 5 != 0 || size > 40) {
+    return NES_INVALID_ARGUMENT;
+  }
+  if (!handle->loaded) return NES_NO_ROM;
+  handle->bus.setCheats(data, size);
+  return NES_OK;
+}
+
 nes_status nes_take_save_dirty(nes_handle* handle, int32_t* dirty) {
   if (handle == nullptr || dirty == nullptr) return NES_INVALID_ARGUMENT;
   if (!handle->loaded) return NES_NO_ROM;
