@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { messagesFor, resolveLocale } from '@/lib/i18n';
-import { pageMeta } from '@/lib/seo';
+import { pageMeta, shareImagePath } from '@/lib/seo';
 
 type LocalLayoutProps = {
   children: ReactNode;
@@ -16,6 +16,8 @@ export async function generateMetadata({ params }: LocalLayoutProps): Promise<Me
     description: messages.localRomDescription,
     path: '/play/local',
     locale,
+    image: shareImagePath(locale, { page: 'local' }),
+    imageAlt: messages.localRom,
   });
 }
 

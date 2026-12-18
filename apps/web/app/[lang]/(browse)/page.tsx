@@ -8,7 +8,8 @@ import { WarmEmulator } from '@/components/WarmEmulator';
 import { API_BASE } from '@/lib/api';
 import { fetchGames } from '@/lib/games';
 import { htmlLang, localePath, messagesFor, resolveLocale } from '@/lib/i18n';
-import { absoluteUrl, pageMeta } from '@/lib/seo';
+import { absoluteUrl, pageMeta, shareImagePath } from '@/lib/seo';
+import { SharePage } from '@/components/SharePage';
 
 export const revalidate = 300;
 
@@ -21,10 +22,13 @@ export async function generateMetadata({ params }: HomePageProps): Promise<Metad
   const messages = messagesFor(locale);
   return pageMeta({
     title: messages.homeTitle,
+    heading: messages.homeHeading,
     description: messages.siteDescription,
     path: '/',
     locale,
     absoluteTitle: true,
+    image: shareImagePath(locale),
+    imageAlt: messages.homeHeading,
   });
 }
 
@@ -59,8 +63,9 @@ export default async function HomePage({ params }: HomePageProps) {
         <div className="hero-copy">
           <span className="eyebrow">{messages.homeEyebrow}</span>
           <Heading id="home-title" className="hero-title" size="9" as="h1">
-            {messages.heroTitle}
+            {messages.homeHeading}
           </Heading>
+          <p className="hero-subtitle">{messages.heroTitle}</p>
           <Text className="hero-lead" size="4" color="gray">{messages.homeLead}</Text>
           <Flex className="hero-actions" gap="3" wrap="wrap">
             <Button className="primary-action" asChild size="3">
@@ -69,6 +74,7 @@ export default async function HomePage({ params }: HomePageProps) {
             <Button className="secondary-action" asChild size="3" variant="soft">
               <TransitionLink href={localePath(locale, '/play/local')}>{messages.pickLocalRom}</TransitionLink>
             </Button>
+            <SharePage url={homeUrl} title={messages.homeHeading} />
           </Flex>
           <div className="hero-meta">
             <span>{messages.browserReady}</span>
@@ -91,6 +97,17 @@ export default async function HomePage({ params }: HomePageProps) {
         </div>
       </section>
       <GameLibrary games={list} />
+      <section className="home-faq" aria-labelledby="faq-title">
+        <Heading id="faq-title" as="h2" size="6">{messages.faqTitle}</Heading>
+        <div className="faq-list">
+          {messages.faq.map((item) => (
+            <section key={item.question}>
+              <h3>{item.question}</h3>
+              <p>{item.answer}</p>
+            </section>
+          ))}
+        </div>
+      </section>
       {games === null ? <Text color="red">{messages.gameListFailed(API_BASE)}</Text> : null}
       {games !== null && games.length === 0 ? <Text color="gray">{messages.noGames}</Text> : null}
     </main>

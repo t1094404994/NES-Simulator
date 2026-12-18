@@ -43,6 +43,10 @@ body {
   position: sticky;
   top: 0;
   z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   min-height: 64px;
   box-sizing: border-box;
   padding: 10px clamp(20px, 4vw, 56px);
@@ -51,12 +55,20 @@ body {
   backdrop-filter: blur(18px) saturate(140%);
 }
 
-.site-brand,
-.site-brand a {
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  font-size: 20px;
+  font-weight: 700;
   letter-spacing: -0.025em;
 }
 
 .header-nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   font-size: 14px;
   font-weight: 600;
   color: var(--color-muted);
@@ -173,6 +185,16 @@ a {
   font-size: clamp(48px, 6.2vw, 82px) !important;
   line-height: 0.98 !important;
   letter-spacing: -0.055em;
+  white-space: pre-line;
+}
+
+.hero-subtitle {
+  max-width: 640px;
+  margin: 18px 0 0;
+  color: var(--color-text);
+  font-size: clamp(26px, 3.2vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
   white-space: pre-line;
 }
 
@@ -442,9 +464,172 @@ a {
   text-decoration: underline;
 }
 
-.play-top {
+.play-about > .share-control {
+  margin-top: 8px;
+}
+
+.play-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  color: #d6c7b8;
+  font-size: 14px;
+}
+
+.play-crumbs li {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.play-crumbs li:not(:last-child)::after {
+  content: "/";
+  opacity: 0.5;
+}
+
+.play-crumbs a {
+  color: #fdba74;
+  text-decoration: underline;
+}
+
+.home-faq {
+  max-width: 760px;
+  margin-top: 56px;
+}
+
+.faq-list {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.faq-list h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.faq-list p {
+  margin: 0;
+  color: var(--color-muted);
+  line-height: 1.7;
+}
+
+.share-control {
+  position: relative;
+  display: inline-flex;
+}
+
+.share-control.is-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.share-trigger {
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.share-trigger:hover {
+  border-color: rgba(240, 100, 50, 0.45);
+  background: rgba(240, 100, 50, 0.12);
+}
+
+.share-panel {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  width: min(320px, calc(100vw - 32px));
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #171614;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.share-control.is-start .share-panel {
+  left: 0;
+}
+
+.share-control.is-end .share-panel {
+  right: 0;
+}
+
+.share-copy,
+.share-system {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.share-copy {
+  background: #c2410c;
+  color: #fff;
+}
+
+.share-system {
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text);
+}
+
+.share-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.share-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.share-links a:hover,
+.share-system:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.share-qr {
+  display: block;
+  width: 148px;
+  height: 148px;
+  margin: 12px auto 0;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.share-qr-hint {
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.play-top {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
   align-items: center;
   gap: 8px;
   flex: none;
@@ -1561,6 +1746,7 @@ a {
   }
 
   .hero-title,
+  .hero-subtitle,
   .hero-lead {
     margin-right: auto;
     margin-left: auto;
@@ -1690,10 +1876,6 @@ a {
 
   .local-head {
     padding-bottom: 36px;
-  }
-
-  .local-head > h1 {
-    font-size: 24px !important;
   }
 
   .dropzone-action {

@@ -6,6 +6,7 @@
     "test:core-preference": "node --test tests/corePreference.test.mjs",
     "test:ui-preferences": "node --test tests/uiPreferences.test.mjs",
     "test:worker": "node --test tests/workerNes.test.mjs",
+    "test:seo": "node --import ./tests/seo-register.mjs --test tests/seo.test.mjs",
     "build": "next build",
     "start": "next start"
   },
@@ -15,7 +16,8 @@
     "nes-simulator": "workspace:*",
     "next": "^15.5.4",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@types/node": "^25.0.3",

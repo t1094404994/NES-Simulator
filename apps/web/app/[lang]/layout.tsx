@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
 import { htmlLang, isLocale, messagesFor, resolveLocale } from '@/lib/i18n';
-import { SITE_NAME, SITE_URL } from '@/lib/seo';
+import { SITE_NAME, SITE_URL, WEBSITE_ID } from '@/lib/seo';
 import { TrackVisit } from '@/components/TrackVisit';
 import { Providers } from '../providers';
 import '../globals.css';
@@ -56,10 +56,11 @@ export default async function LangLayout({ children, params }: LangLayoutProps) 
           data={{
             '@context': 'https://schema.org',
             '@type': 'WebSite',
+            '@id': WEBSITE_ID,
             name: SITE_NAME,
-            url: lang === 'en' ? `${SITE_URL}/en` : SITE_URL,
+            url: SITE_URL,
             description: messages.siteDescription,
-            inLanguage: htmlLang(lang),
+            inLanguage: ['zh-CN', 'en'],
           }}
         />
         <Providers locale={lang}>

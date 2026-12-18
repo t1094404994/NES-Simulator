@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { fetchGame } from '@/lib/games';
 import { localePath, messagesFor, resolveLocale } from '@/lib/i18n';
-import { pageMeta } from '@/lib/seo';
+import { pageMeta, shareImagePath } from '@/lib/seo';
 
 export const revalidate = 300;
 
@@ -37,10 +37,10 @@ export async function generateMetadata({ params }: PlayLayoutProps): Promise<Met
   const name = gameTitle(game, locale);
   return pageMeta({
     title: name,
-    description: messages.playDescription(name),
+    description: messages.playAbout(name),
     path: gamePublicPath(game),
     locale,
-    image: game.coverUrl,
+    image: shareImagePath(locale, { game: game.slug || game.id }),
     imageAlt: name,
   });
 }

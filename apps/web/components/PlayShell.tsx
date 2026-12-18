@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode, Ref } from 'react';
 import { useI18n } from '@/app/providers';
 import { localePath } from '@/lib/i18n';
 import { GameCover } from './GameCover';
+import { SharePage } from './SharePage';
 import { TransitionLink } from './TransitionLink';
 import { VirtualPad, type PadButton } from './VirtualPad';
 
@@ -28,6 +29,7 @@ function IconSettings() {
 
 export function PlayShell({
   title,
+  shareUrl,
   coverUrl,
   stageRef,
   stageStyle,
@@ -39,6 +41,7 @@ export function PlayShell({
   starting = false,
 }: {
   title: string;
+  shareUrl: string;
   coverUrl?: string | null;
   stageRef?: Ref<HTMLDivElement>;
   stageStyle?: CSSProperties;
@@ -57,6 +60,7 @@ export function PlayShell({
           <IconBack />
         </TransitionLink>
         <h1 className="play-title">{title}</h1>
+        <SharePage url={shareUrl} title={title} variant="icon" align="end" />
         <button type="button" className="play-icon-btn" aria-label={m.settingsAria} onClick={onMenu} disabled={!onMenu}>
           <IconSettings />
         </button>

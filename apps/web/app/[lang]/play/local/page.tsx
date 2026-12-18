@@ -5,14 +5,17 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, type DragEvent } from 'react';
 import { Emulator } from '@/components/Emulator';
 import { LanguageSwitch } from '@/components/SiteHeader';
+import { SharePage } from '@/components/SharePage';
 import { TransitionLink } from '@/components/TransitionLink';
 import { useI18n } from '@/app/providers';
 import { localePath } from '@/lib/i18n';
+import { absoluteUrl } from '@/lib/seo';
 import { errorHref, readRomError } from '@/lib/rom';
 
 export default function LocalPlayPage() {
   const router = useRouter();
   const { locale, m } = useI18n();
+  const shareUrl = absoluteUrl(locale, '/play/local');
   const [rom, setRom] = useState<ArrayBuffer | null>(null);
   const [title, setTitle] = useState(m.localRom);
   const [error, setError] = useState('');
@@ -49,6 +52,7 @@ export default function LocalPlayPage() {
       <Emulator
         rom={rom}
         title={title}
+        shareUrl={shareUrl}
         onError={(message) => router.replace(errorHref(locale, message))}
       />
     );
@@ -56,14 +60,12 @@ export default function LocalPlayPage() {
 
   return (
     <main className="page-shell local-page">
-      <Flex className="local-head" justify="between" align="center">
-        <Heading size="7" as="h2">{m.localRom}</Heading>
-        <Flex align="center" gap="3">
-          <LanguageSwitch />
-          <Button asChild variant="soft" color="gray">
-            <TransitionLink href={localePath(locale, '/')}>{m.back}</TransitionLink>
-          </Button>
-        </Flex>
+      <Flex className="local-head" justify="end" align="center" gap="3">
+        <SharePage url={shareUrl} title={m.localRom} align="end" />
+        <LanguageSwitch />
+        <Button asChild variant="soft" color="gray">
+          <TransitionLink href={localePath(locale, '/')}>{m.back}</TransitionLink>
+        </Button>
       </Flex>
       <section className="local-intro">
         <span className="eyebrow">{m.localPrivacy}</span>

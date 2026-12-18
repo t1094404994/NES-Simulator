@@ -8,6 +8,7 @@ import { PlayShell } from '@/components/PlayShell';
 import { stripLocale } from '@/lib/i18n';
 import { coverSrc } from '@/lib/api';
 import { peekGame } from '@/lib/playCache';
+import { absoluteUrl } from '@/lib/seo';
 
 function playId(pathname: string): string {
   const parts = stripLocale(pathname).split('/').filter(Boolean);
@@ -21,6 +22,7 @@ export default function PlayLoading() {
   const pathname = usePathname();
   const id = playId(pathname);
   const { locale } = useI18n();
+  const shareUrl = absoluteUrl(locale, stripLocale(pathname));
   const [title, setTitle] = useState('');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
@@ -33,5 +35,5 @@ export default function PlayLoading() {
     setCoverUrl(coverSrc(known.coverUrl));
   }, [id, locale]);
 
-  return <PlayShell title={title} coverUrl={coverUrl} />;
+  return <PlayShell title={title} shareUrl={shareUrl} coverUrl={coverUrl} />;
 }

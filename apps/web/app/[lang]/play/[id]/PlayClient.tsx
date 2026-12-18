@@ -1,6 +1,6 @@
 'use client';
 
-import { gameTitle } from '@nes/shared';
+import { gamePublicPath, gameTitle } from '@nes/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Emulator } from '@/components/Emulator';
@@ -10,6 +10,7 @@ import { loadRom, peekGame, peekRom, rememberGame } from '@/lib/playCache';
 import { trackEvent } from '@/lib/track';
 import { errorHref, readRomError } from '@/lib/rom';
 import { useI18n } from '@/app/providers';
+import { absoluteUrl } from '@/lib/seo';
 import { rememberRecentGame } from '@/lib/uiPreferences';
 
 function loadMessage(err: unknown): string {
@@ -35,6 +36,7 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
   const coverTransitionName = game
     ? `game-cover-${game.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
     : undefined;
+  const shareUrl = absoluteUrl(locale, initialGame ? gamePublicPath(initialGame) : `/play/${routeKey}`);
 
   useEffect(() => {
     let cancel = false;
@@ -97,12 +99,13 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
   }, [routeKey, initialGame, locale, router]);
 
   if (!rom) {
-    return <PlayShell title={title} coverUrl={coverUrl} />;
+    return <PlayShell title={title} shareUrl={shareUrl} coverUrl={coverUrl} />;
   }
   return (
     <Emulator
       rom={rom}
       title={title || 'NES'}
+      shareUrl={shareUrl}
       coverUrl={coverUrl}
       onError={(message) => router.replace(errorHref(locale, message))}
       coverTransitionName={coverTransitionName}

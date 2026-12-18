@@ -31,7 +31,6 @@ export type Messages = {
   pickLocalRom: string;
   gameListFailed: (apiBase: string) => string;
   noGames: string;
-  playDescription: (title: string) => string;
   playAbout: (title: string) => string;
   playControls: string;
   gamepadHelp: string;
@@ -97,12 +96,25 @@ export type Messages = {
   padRight: string;
   loading: string;
   pressToStart: string;
+  homeHeading: string;
+  shareTagline: string;
+  faqTitle: string;
+  faq: readonly { question: string; answer: string }[];
+  playAboutTitle: string;
+  breadcrumbLabel: string;
+  breadcrumbHome: string;
+  primaryNav: string;
+  share: string;
+  shareCopy: string;
+  shareCopied: string;
+  shareSystem: string;
+  shareWechatHint: string;
   chinese: string;
   english: string;
 };
 
 const zh: Messages = {
-  siteDescription: '免费在线 NES / FC 红白机模拟器。在浏览器里打开游戏库直接游玩，也可以选择本地 ROM，无需安装。',
+  siteDescription: '免费在线 NES / FC 红白机模拟器。在浏览器中打开游戏库就能玩，也可以选择本机 ROM，文件不会上传。支持键盘、手柄和手机，无需安装。',
   homeTitle: 'NES Simulator：在线红白机模拟器',
   homeLead: '在浏览器里直接游玩 FC / NES 游戏，支持键盘和手柄。也可以打开本地 ROM，文件不会上传。手机和电脑都能玩。',
   homeEyebrow: '重温 8-bit 时代',
@@ -130,8 +142,7 @@ const zh: Messages = {
   pickLocalRom: '选择本地 ROM',
   gameListFailed: (apiBase) => `游戏列表加载失败。请先启动后台（默认 ${apiBase}）。`,
   noGames: '还没有游戏。可以直接选择本地 ROM。',
-  playDescription: (title) => `在浏览器中游玩 ${title}，打开即玩，无需安装。`,
-  playAbout: (title) => `在浏览器里直接玩《${title}》。打开这个页面就能开始，不用安装。电脑可以用键盘或手柄，手机可以用屏幕按键，横屏和竖屏都能玩。`,
+  playAbout: (title) => `在浏览器里直接玩《${title}》。打开这个页面就能开始，不用安装，也不用注册。电脑可以用键盘或手柄，手机可以用屏幕按键，横屏和竖屏都能玩。`,
   playControls: '操作说明',
   gamepadHelp: '手柄接上后按标准红白机键位。手机上用屏幕方向键和 A / B。',
   backToLibrary: '返回游戏库',
@@ -196,12 +207,42 @@ const zh: Messages = {
   padRight: '右',
   loading: '加载中',
   pressToStart: '点击开始，唤醒 8-bit 记忆',
+  homeHeading: '在线 NES / 红白机模拟器',
+  shareTagline: '打开即玩，无需安装',
+  faqTitle: '常见问题',
+  faq: [
+    {
+      question: '怎么开始玩？',
+      answer: '从游戏列表打开一款游戏，页面加载后就能玩。不用安装，也不用注册。',
+    },
+    {
+      question: '键盘和手柄怎么操作？',
+      answer: '键盘上 J / L 是 A / B，W A S D 是方向，Q / E 是 Select / Start。手柄接上后使用标准红白机键位。',
+    },
+    {
+      question: '本地 ROM 会上传吗？',
+      answer: '不会。选择本机的 .nes 文件后，游戏只在这个浏览器里运行，文件不会离开你的设备。',
+    },
+    {
+      question: '手机上能玩吗？',
+      answer: '可以。用屏幕上的方向键和 A / B，横屏和竖屏都可以。',
+    },
+  ],
+  playAboutTitle: '关于这款游戏',
+  breadcrumbLabel: '当前位置',
+  breadcrumbHome: '首页',
+  primaryNav: '主导航',
+  share: '分享',
+  shareCopy: '复制链接',
+  shareCopied: '已复制链接',
+  shareSystem: '系统分享',
+  shareWechatHint: '用微信扫码打开这个页面',
   chinese: '中文',
   english: 'EN',
 };
 
 const en: Messages = {
-  siteDescription: 'Free online NES / Famicom emulator. Play the game library in your browser, or open a local ROM. No install.',
+  siteDescription: 'Free online NES / Famicom emulator. Open the library and play in your browser, or choose a local ROM that stays on your device. Keyboard, gamepad, and phone. No install.',
   homeTitle: 'NES Simulator: Online NES Emulator',
   homeLead: 'Play NES games in your browser with a keyboard or gamepad. You can also open a local ROM; the file stays on your device. It works on phones and computers.',
   homeEyebrow: 'The 8-bit era, replayed',
@@ -229,8 +270,7 @@ const en: Messages = {
   pickLocalRom: 'Open local ROM',
   gameListFailed: (apiBase) => `Couldn't load the game list. Start the server (default ${apiBase}).`,
   noGames: 'No games yet. You can open a local ROM.',
-  playDescription: (title) => `Play ${title} in the browser. No install.`,
-  playAbout: (title) => `Play ${title} in your browser. Open this page and start, with no install. Use a keyboard or gamepad on a computer, or the on-screen buttons on a phone. It works in portrait and landscape.`,
+  playAbout: (title) => `Play ${title} in your browser. Open this page and start, with nothing to install and no account. Use a keyboard or gamepad on a computer, or the on-screen buttons on a phone. It works in portrait and landscape.`,
   playControls: 'Controls',
   gamepadHelp: 'A connected gamepad uses the standard NES layout. On a phone, use the on-screen D-pad and A / B.',
   backToLibrary: 'Back to the library',
@@ -295,6 +335,36 @@ const en: Messages = {
   padRight: 'Right',
   loading: 'Loading',
   pressToStart: 'Press start and bring the 8-bit classics back',
+  homeHeading: 'Online NES emulator',
+  shareTagline: 'Play in the browser. No install.',
+  faqTitle: 'Common questions',
+  faq: [
+    {
+      question: 'How do I start?',
+      answer: 'Open a game from the library and play on that page. There is nothing to install and no account to create.',
+    },
+    {
+      question: 'How do the keyboard and gamepad work?',
+      answer: 'On a keyboard, J / L are A / B, W A S D move, and Q / E are Select / Start. A gamepad uses the standard NES layout.',
+    },
+    {
+      question: 'Is a local ROM uploaded?',
+      answer: 'No. A .nes file you choose runs only in this browser and stays on your device.',
+    },
+    {
+      question: 'Can I play on a phone?',
+      answer: 'Yes. Use the on-screen D-pad and A / B. Portrait and landscape both work.',
+    },
+  ],
+  playAboutTitle: 'About this game',
+  breadcrumbLabel: 'Breadcrumb',
+  breadcrumbHome: 'Home',
+  primaryNav: 'Primary',
+  share: 'Share',
+  shareCopy: 'Copy link',
+  shareCopied: 'Link copied',
+  shareSystem: 'Share with an app',
+  shareWechatHint: 'Scan with WeChat to open this page',
   chinese: '中文',
   english: 'EN',
 };

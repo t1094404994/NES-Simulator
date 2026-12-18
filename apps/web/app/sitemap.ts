@@ -60,7 +60,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   addPath(pages, '/', newest ? new Date(newest) : undefined, 'daily', 1);
   addPath(pages, '/play/local', undefined, 'monthly', 0.6);
   if (!games) {
-    return pages;
+    throw new Error('游戏列表暂时无法加载');
   }
   for (const game of games) {
     addPath(pages, gamePublicPath(game), gameModified(game), 'weekly', 0.8);

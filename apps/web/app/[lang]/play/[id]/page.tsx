@@ -5,7 +5,7 @@ import { PlayAbout } from '@/components/PlayAbout';
 import { coverSrc, type GameItem } from '@/lib/api';
 import { fetchGame } from '@/lib/games';
 import { localePath, messagesFor, resolveLocale } from '@/lib/i18n';
-import { absoluteUrl } from '@/lib/seo';
+import { absoluteUrl, WEBSITE_ID } from '@/lib/seo';
 import { PlayClient } from './PlayClient';
 
 export const revalidate = 300;
@@ -31,7 +31,7 @@ export default async function PlayPage({ params }: PlayPageProps) {
     permanentRedirect(localePath(locale, gamePublicPath(game)));
   }
   const name = game ? gameTitle(game, locale) : '';
-  const description = game ? messages.playDescription(name) : messages.playGeneric;
+  const description = game ? messages.playAbout(name) : messages.playGeneric;
   const path = game ? gamePublicPath(game) : '';
 
   return (
@@ -45,9 +45,17 @@ export default async function PlayPage({ params }: PlayPageProps) {
             description,
             url: absoluteUrl(locale, path),
             image: coverSrc(game.coverUrl),
+            gamePlatform: 'NES',
+            playMode: 'SinglePlayer',
             applicationCategory: 'Game',
             operatingSystem: 'Web',
             inLanguage: locale === 'zh' ? 'zh-CN' : 'en',
+            isPartOf: { '@id': WEBSITE_ID },
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+            },
           }}
         />
       ) : null}

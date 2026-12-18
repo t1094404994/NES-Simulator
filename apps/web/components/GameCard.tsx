@@ -59,7 +59,7 @@ export function GameCard({ game, index, recent = false }: { game: GameItem; inde
         </span>
       </span>
       <span className="game-card-copy">
-        <Heading className="game-title" as="h2" size="3">{title}</Heading>
+        <Heading className="game-title" as="h3" size="3">{title}</Heading>
         <span className="game-card-label">NES / Famicom</span>
       </span>
     </TransitionLink>

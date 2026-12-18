@@ -1,4 +1,7 @@
+import { JsonLd } from '@/components/JsonLd';
+import { SharePage } from '@/components/SharePage';
 import { localePath, messagesFor, type Locale } from '@/lib/i18n';
+import { absoluteUrl } from '@/lib/seo';
 import { TransitionLink } from './TransitionLink';
 
 export function PlayAbout({
@@ -12,9 +15,38 @@ export function PlayAbout({
 }) {
   const messages = messagesFor(locale);
   const other: Locale = locale === 'zh' ? 'en' : 'zh';
+  const pageUrl = absoluteUrl(locale, path);
   return (
     <section className="play-about">
-      <h2>{name}</h2>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: messages.breadcrumbHome,
+              item: absoluteUrl(locale, '/'),
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name,
+              item: pageUrl,
+            },
+          ],
+        }}
+      />
+      <nav className="play-crumbs" aria-label={messages.breadcrumbLabel}>
+        <ol>
+          <li>
+            <TransitionLink href={localePath(locale, '/')}>{messages.breadcrumbHome}</TransitionLink>
+          </li>
+          <li aria-current="page">{name}</li>
+        </ol>
+      </nav>
+      <h2>{messages.playAboutTitle}</h2>
       <p>{messages.playAbout(name)}</p>
       <h3>{messages.playControls}</h3>
       <p>{messages.keyboardHelp}</p>
@@ -25,6 +57,7 @@ export function PlayAbout({
           {messages.playOtherLanguage}
         </TransitionLink>
       </p>
+      <SharePage url={pageUrl} title={name} />
     </section>
   );
 }

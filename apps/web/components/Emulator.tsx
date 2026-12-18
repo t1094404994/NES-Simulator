@@ -84,6 +84,7 @@ function stageStyle(aspect: NesAspect): CSSProperties {
 type EmulatorProps = {
   rom: ArrayBuffer;
   title: string;
+  shareUrl: string;
   coverUrl?: string | null;
   coverTransitionName?: string;
   onError?: (message: string) => void;
@@ -135,6 +136,7 @@ export function Emulator(props: EmulatorProps) {
 function EmulatorPlayer({
   rom,
   title,
+  shareUrl,
   coverUrl,
   coverTransitionName,
   onError,
@@ -566,6 +568,7 @@ function EmulatorPlayer({
   return (
     <PlayShell
       title={title}
+      shareUrl={shareUrl}
       coverUrl={coverVisible ? coverUrl : null}
       coverTransitionName={coverTransitionName}
       starting={started && coverVisible}
