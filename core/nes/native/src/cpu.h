@@ -30,6 +30,9 @@ public:
   void requestIrq();
   void clearIrq();
   const CpuState& state() const { return state_; }
+  bool nmiPending() const { return nmiPending_; }
+  unsigned irqLine() const { return irqCounter_; }
+  void importArch(CpuState state, bool nmiPending, unsigned irqLine, int cycleFrame);
   unsigned pendingCycles() const { return halted_ ? 0 : cycles_; }
   bool halted() const { return halted_; }
   int cycleFrame() const { return cycleFrame_; }

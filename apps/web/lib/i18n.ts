@@ -72,6 +72,32 @@ export type Messages = {
   core: string;
   coreActive: (core: string) => string;
   coreRestart: string;
+  saveState: string;
+  loadState: string;
+  stateSaved: string;
+  stateMissing: string;
+  stateFailed: string;
+  swapFailed: string;
+  fullscreen: string;
+  resetKeys: string;
+  pressKey: string;
+  sortPopular: string;
+  categoryAll: string;
+  featured: string;
+  favorite: string;
+  related: string;
+  privacy: string;
+  terms: string;
+  copyrightNotice: string;
+  account: string;
+  accountLead: string;
+  email: string;
+  password: string;
+  register: string;
+  login: string;
+  logout: string;
+  signedIn: string;
+  loadMore: string;
   coreSettingFailed: string;
   execution: string;
   executionMain: string;
@@ -128,8 +154,25 @@ const zh: Messages = {
   searchGames: '搜索游戏',
   searchPlaceholder: '搜索游戏名称…',
   sortBy: '排序',
-  sortRecent: '最近添加',
+  sortRecent: '最近在玩',
+  sortPopular: '热门',
   sortTitle: '名称',
+  categoryAll: '全部',
+  featured: '推荐',
+  favorite: '收藏',
+  related: '同类游戏',
+  privacy: '隐私政策',
+  terms: '用户协议',
+  copyrightNotice: '版权与下架',
+  account: '账号',
+  accountLead: '账号用来同步收藏和即时存档。不登录也可以直接玩。',
+  email: '邮箱',
+  password: '密码',
+  register: '注册',
+  login: '登录',
+  logout: '退出',
+  signedIn: '已登录',
+  loadMore: '加载更多',
   libraryView: '游戏列表视图',
   viewComfortable: '舒适',
   viewCompact: '紧凑',
@@ -182,7 +225,16 @@ const zh: Messages = {
   clearSave: '清除存档',
   core: '模拟核心',
   coreActive: (core) => `当前运行：${core}`,
-  coreRestart: '切换后需重新打开游戏才能生效；本地 ROM 需要重新选择。',
+  coreRestart: '切换会保留当前进度并立即生效。',
+  saveState: '存档',
+  loadState: '读档',
+  stateSaved: '已写入即时存档',
+  stateMissing: '这个槽位还是空的',
+  stateFailed: '即时存档失败',
+  swapFailed: '切换没有生效，仍使用原来的核心',
+  fullscreen: '全屏',
+  resetKeys: '恢复默认键位',
+  pressKey: '按下要绑定的键',
   coreSettingFailed: '无法保存核心设置，请检查浏览器存储权限。',
   execution: '运行线程',
   executionMain: '主线程',
@@ -256,8 +308,25 @@ const en: Messages = {
   searchGames: 'Search games',
   searchPlaceholder: 'Search game names…',
   sortBy: 'Sort',
-  sortRecent: 'Recently added',
+  sortRecent: 'Recently played',
+  sortPopular: 'Popular',
   sortTitle: 'Title',
+  categoryAll: 'All',
+  featured: 'Featured',
+  favorite: 'Favorite',
+  related: 'Similar games',
+  privacy: 'Privacy',
+  terms: 'Terms',
+  copyrightNotice: 'Copyright',
+  account: 'Account',
+  accountLead: 'An account syncs favorites and save states. You can still play without one.',
+  email: 'Email',
+  password: 'Password',
+  register: 'Register',
+  login: 'Log in',
+  logout: 'Log out',
+  signedIn: 'Signed in',
+  loadMore: 'Load more',
   libraryView: 'Library view',
   viewComfortable: 'Comfortable',
   viewCompact: 'Compact',
@@ -310,7 +379,16 @@ const en: Messages = {
   clearSave: 'Clear save',
   core: 'Core',
   coreActive: (core) => `Currently running: ${core}`,
-  coreRestart: 'Reopen the game to apply changes. Local ROMs must be selected again.',
+  coreRestart: 'Switching keeps your place and applies immediately.',
+  saveState: 'Save',
+  loadState: 'Load',
+  stateSaved: 'State saved',
+  stateMissing: 'That slot is empty',
+  stateFailed: 'Could not save the state',
+  swapFailed: 'The switch did not apply. The previous core is still running.',
+  fullscreen: 'Full screen',
+  resetKeys: 'Reset keys',
+  pressKey: 'Press a key to bind',
   coreSettingFailed: 'Could not save the core setting. Check browser storage permissions.',
   execution: 'Execution',
   executionMain: 'Main thread',

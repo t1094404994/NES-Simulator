@@ -80,6 +80,18 @@ export class Mapper75 implements Mapper{
     return this.vromUint8Array[this.chrBank(which)*0x1000+(a&0x0fff)];
   }
 
+  public exportRegisters(): Uint8Array {
+    return Uint8Array.of(this.prg[0], this.prg[1], this.prg[2], this.chr[0], this.chr[1], this.chrHi[0], this.chrHi[1]);
+  }
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 7) throw new Error('invalid mapper state');
+    this.prg = [data[0], data[1], data[2]];
+    this.chr = [data[3], data[4]];
+    this.chrHi = [data[5], data[6]];
+  }
+  public exportChrRam(): Uint8Array | null { return this.vromUint8Array ? null : this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { if (!this.vromUint8Array) this.chRam.set(data.subarray(0, this.chRam.length)); }
+
   public ppuWritePt(busAddress:number,value:number):void{
     if(!this.vromUint8Array){
       this.chRam[busAddress&0x1fff]=value;

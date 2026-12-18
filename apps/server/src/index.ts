@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
@@ -35,6 +34,7 @@ await app.register(cors, {
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Authorization', 'Content-Type', 'X-Nes-Visitor'],
+  exposedHeaders: ['X-Total-Count'],
 });
 
 await app.register(cookie);
@@ -74,10 +74,50 @@ function readObject(body: unknown): Record<string, unknown> {
 async function requireAdmin(request: FastifyRequest) {
   const sessionId = request.cookies[SESSION_COOKIE];
   const user = sessionId ? await store.readSession(sessionId) : null;
-  if (!user) {
+  if (!user || user.role !== 'admin') {
     throw new GameStoreError('unauthorized', 401);
   }
   return user;
+}
+
+const USER_COOKIE = 'nes_user';
+const loginAttempts = new Map<string, { count: number; reset: number }>();
+
+function clientIp(request: FastifyRequest): string {
+  return request.ip || 'local';
+}
+
+function assertLoginAllowed(request: FastifyRequest): void {
+  const now = Date.now();
+  const key = clientIp(request);
+  const current = loginAttempts.get(key);
+  if (!current || current.reset <= now) {
+    loginAttempts.set(key, { count: 1, reset: now + 15 * 60 * 1000 });
+    return;
+  }
+  current.count += 1;
+  if (current.count > 8) {
+    throw new GameStoreError('too many attempts', 429);
+  }
+}
+
+async function requireUser(request: FastifyRequest) {
+  const sessionId = request.cookies[USER_COOKIE];
+  const user = sessionId ? await store.readSession(sessionId) : null;
+  if (!user || user.role === 'admin') {
+    throw new GameStoreError('unauthorized', 401);
+  }
+  return user;
+}
+
+function setUserCookie(request: FastifyRequest, reply: FastifyReply, sessionId: string): void {
+  reply.setCookie(USER_COOKIE, sessionId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: request.protocol === 'https',
+    path: '/',
+    maxAge: SESSION_MAX_AGE,
+  });
 }
 
 function headerValue(value: string | string[] | undefined): string | null {
@@ -144,20 +184,32 @@ async function revalidateGames() {
 app.get('/api/health', async () => ({ ok: true }));
 
 app.get('/api/games', async (request, reply) => {
-  const games = await store.list();
-  const payload = JSON.stringify(games);
-  const etag = `"${createHash('sha1').update(payload).digest('hex')}"`;
+  const query = request.query as Record<string, string | undefined>;
+  const page = Number(query.page || 0);
+  const pageSize = Number(query.pageSize || 0);
+  const result = await store.list({
+    publishedOnly: true,
+    q: query.q,
+    category: query.category,
+    featured: query.featured === '1',
+    sort: query.sort,
+    page: page > 0 ? page : undefined,
+    pageSize: pageSize > 0 ? Math.min(pageSize, 100) : undefined,
+  });
+  reply.header('X-Total-Count', String(result.total));
   reply.header('Cache-Control', 'no-cache');
-  reply.header('ETag', etag);
-  if (request.headers['if-none-match'] === etag) {
-    return reply.code(304).send();
-  }
-  return reply.type('application/json').send(payload);
+  return result.items;
+});
+
+app.get('/api/admin/games', async (request) => {
+  await requireAdmin(request);
+  const result = await store.list();
+  return result.items;
 });
 
 app.get<{ Params: { id: string } }>('/api/games/:id', async (request) => {
   const game = await store.getByKey(request.params.id);
-  if (!game) {
+  if (!game || !game.published) {
     throw new GameStoreError('not found', 404);
   }
   return game;
@@ -172,6 +224,10 @@ app.get<{ Params: { id: string } }>('/api/games/:id/cover', async (request, repl
 });
 
 app.get<{ Params: { id: string } }>('/api/games/:id/rom', async (request, reply) => {
+  const game = await store.get(request.params.id);
+  if (!game?.published) {
+    throw new GameStoreError('not found', 404);
+  }
   const data = await store.readRom(request.params.id);
   if (!data) {
     throw new GameStoreError('not found', 404);
@@ -200,6 +256,10 @@ app.get<{ Params: { file: string } }>('/roms/:file', async (request, reply) => {
   if (!id) {
     throw new GameStoreError('not found', 404);
   }
+  const game = await store.get(id);
+  if (!game?.published) {
+    throw new GameStoreError('not found', 404);
+  }
   const data = await store.readRomFile(id);
   if (!data) {
     throw new GameStoreError('not found', 404);
@@ -222,6 +282,7 @@ app.post('/api/track/play', async (request, reply) => {
 });
 
 app.post('/api/admin/login', async (request, reply) => {
+  assertLoginAllowed(request);
   const body = readObject(request.body);
   const email = typeof body.email === 'string' ? body.email : '';
   const password = typeof body.password === 'string' ? body.password : '';
@@ -290,9 +351,99 @@ app.put<{ Params: { id: string } }>('/api/admin/games/:id', async (request) => {
   const body = readObject(request.body);
   const titleZh = typeof body.titleZh === 'string' ? body.titleZh : '';
   const titleEn = typeof body.titleEn === 'string' ? body.titleEn : '';
-  const game = await store.updateNames(request.params.id, titleZh, titleEn);
+  const game = await store.updateProfile(request.params.id, {
+    titleZh,
+    titleEn,
+    description: typeof body.description === 'string' ? body.description : '',
+    category: typeof body.category === 'string' ? body.category : '',
+    published: body.published !== false,
+    featured: body.featured === true,
+  });
   await revalidateGames();
   return game;
+});
+
+app.put<{ Params: { id: string } }>('/api/admin/games/:id/rom', async (request, reply) => {
+  await requireAdmin(request);
+  const file = await request.file();
+  if (!file || file.fieldname !== 'rom') {
+    throw new GameStoreError('rom is required', 400);
+  }
+  await store.replaceRom(request.params.id, await file.toBuffer());
+  await revalidateGames();
+  return reply.code(204).send();
+});
+
+app.post('/api/admin/password', async (request) => {
+  const user = await requireAdmin(request);
+  const body = readObject(request.body);
+  const current = typeof body.current === 'string' ? body.current : '';
+  const next = typeof body.next === 'string' ? body.next : '';
+  await store.changePassword(user.id, current, next);
+  return { ok: true };
+});
+
+app.post('/api/auth/register', async (request, reply) => {
+  assertLoginAllowed(request);
+  const body = readObject(request.body);
+  const email = typeof body.email === 'string' ? body.email : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const user = await store.registerPlayer(email, password);
+  setUserCookie(request, reply, await store.createSession(user.id));
+  return { email: user.email };
+});
+
+app.post('/api/auth/login', async (request, reply) => {
+  assertLoginAllowed(request);
+  const body = readObject(request.body);
+  const email = typeof body.email === 'string' ? body.email : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const user = await store.authenticatePlayer(email, password);
+  setUserCookie(request, reply, await store.createSession(user.id));
+  return { email: user.email };
+});
+
+app.post('/api/auth/logout', async (request, reply) => {
+  const sessionId = request.cookies[USER_COOKIE];
+  if (sessionId) await store.deleteSession(sessionId);
+  reply.clearCookie(USER_COOKIE, { path: '/' });
+  return { ok: true };
+});
+
+app.get('/api/auth/me', async (request) => {
+  const user = await requireUser(request);
+  return { email: user.email };
+});
+
+app.get('/api/me/favorites', async (request) => {
+  const user = await requireUser(request);
+  return store.listFavorites(user.id);
+});
+
+app.put('/api/me/favorites', async (request) => {
+  const user = await requireUser(request);
+  const body = request.body;
+  const ids = Array.isArray(body) ? body.filter((id): id is string => typeof id === 'string') : [];
+  return store.setFavorites(user.id, ids);
+});
+
+app.get('/api/me/states', async (request) => {
+  const user = await requireUser(request);
+  const query = request.query as { romKey?: string; slot?: string };
+  const slot = Number(query.slot || 0);
+  const bytes = query.romKey ? await store.readCloudState(user.id, query.romKey, slot) : null;
+  if (!bytes) throw new GameStoreError('not found', 404);
+  return { bytes: bytes.toString('base64') };
+});
+
+app.put('/api/me/states', async (request) => {
+  const user = await requireUser(request);
+  const body = readObject(request.body);
+  const romKey = typeof body.romKey === 'string' ? body.romKey : '';
+  const slot = typeof body.slot === 'number' ? body.slot : Number(body.slot);
+  const encoded = typeof body.bytes === 'string' ? body.bytes : '';
+  await store.writeCloudState(user.id, romKey, slot, Buffer.from(encoded, 'base64'));
+  return { ok: true };
 });
 
 app.put<{ Params: { id: string } }>('/api/admin/games/:id/cover', async (request) => {

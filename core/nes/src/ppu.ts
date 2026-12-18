@@ -851,6 +851,56 @@ export class Ppu{
     }
   }
 
+  public exportMachine(): {
+    ctrl: number; mask: number; status: number; oamAddress: number; latch: boolean;
+    fineX: number; dataBuffer: number; evenFrame: boolean; scanline: number; dot: number;
+    frameFinished: number; nmiDelayDots: number; suppressVblank: boolean; v: number; t: number;
+    oam: Uint8Array;
+  } {
+    return {
+      ctrl: this.regCtrl.getData() & 0xff,
+      mask: this.regMask.getData() & 0xff,
+      status: this.regStatus.getData() & 0xff,
+      oamAddress: this.oamAddress & 0xff,
+      latch: this.addressLatch,
+      fineX: this.xFine & 7,
+      dataBuffer: this.dataBuffer & 0xff,
+      evenFrame: this.evenFrame,
+      scanline: this.scanline | 0,
+      dot: this.cycle | 0,
+      frameFinished: this.frameFinished | 0,
+      nmiDelayDots: this.nmiDelayDots | 0,
+      suppressVblank: this.suppressVblank,
+      v: this.dataAddress.getData() & 0x7fff,
+      t: this.tmpAddress.getData() & 0x7fff,
+      oam: this.oamram.bytes.slice(),
+    };
+  }
+
+  public importMachine(state: ReturnType<Ppu['exportMachine']>): void {
+    this.regCtrl.setData(state.ctrl & 0xff);
+    this.regMask.setData(state.mask & 0xff);
+    this.regStatus.setData(state.status & 0xff);
+    this.oamAddress = state.oamAddress & 0xff;
+    this.addressLatch = state.latch;
+    this.xFine = state.fineX & 7;
+    this.dataBuffer = state.dataBuffer & 0xff;
+    this.evenFrame = state.evenFrame;
+    this.scanline = state.scanline | 0;
+    this.cycle = state.dot | 0;
+    this.frameFinished = state.frameFinished | 0;
+    this.nmiDelayDots = state.nmiDelayDots | 0;
+    this.suppressVblank = state.suppressVblank;
+    this.dataAddress.setData(state.v & 0x7fff);
+    this.tmpAddress.setData(state.t & 0x7fff);
+    this.oamram.bytes.set(state.oam.subarray(0, 256));
+    this.bgValid = false;
+    this.bgY = -2;
+    this.sprLine = -2;
+    this.renderEpoch += 1;
+    this.oamEpoch += 1;
+  }
+
   private spriteZeroLimit(count:number):number{
     if(this.regStatus.getSpr0hit()) return 0;
     for(let i=0;i<count;i++){

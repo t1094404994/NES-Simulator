@@ -178,4 +178,26 @@ export class Vrc24 implements Mapper{
       this.chRam[(bank*0x400+(a&0x3ff))&0x1fff]=value;
     }
   }
+
+  public exportRegisters(): Uint8Array {
+    const flags = (this.irqEnable ? 1 : 0) | (this.irqEnableAfter ? 2 : 0) | (this.irqModeCycle ? 4 : 0);
+    return Uint8Array.of(this.prg0 & 255, this.prg1 & 255, ...this.chr.map((bank) => bank & 255), this.irqLatch & 255, this.irqCounter & 255, (this.irqCounter >> 8) & 255, flags, this.prescaler & 255, this.nametableMirror & 255);
+  }
+
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 16) throw new Error('invalid mapper state');
+    this.prg0 = data[0];
+    this.prg1 = data[1];
+    for (let i = 0; i < 8; i += 1) this.chr[i] = data[2 + i];
+    this.irqLatch = data[10];
+    this.irqCounter = data[11] | (data[12] << 8);
+    this.irqEnable = (data[13] & 1) !== 0;
+    this.irqEnableAfter = (data[13] & 2) !== 0;
+    this.irqModeCycle = (data[13] & 4) !== 0;
+    this.prescaler = data[14];
+    this.nametableMirror = data[15];
+  }
+
+  public exportChrRam(): Uint8Array | null { return this.vromUint8Array ? null : this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { if (!this.vromUint8Array) this.chRam.set(data.subarray(0, this.chRam.length)); }
 }

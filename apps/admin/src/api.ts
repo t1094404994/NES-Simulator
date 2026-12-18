@@ -4,6 +4,9 @@ function messageFor(status: number, message: string, login: boolean): string {
   if (login && status === 403) {
     return '该账号不能登录管理后台';
   }
+  if (login && status === 429) {
+    return '尝试次数过多，请稍后再试';
+  }
   if (login && (status === 401 || status === 400)) {
     return '邮箱或密码错误';
   }
@@ -93,7 +96,7 @@ export async function loadStats(): Promise<AdminStats> {
 }
 
 export async function listGames(): Promise<GameItem[]> {
-  const response = await request(API.games);
+  const response = await request(API.adminGames);
   if (!response.ok) {
     throw new Error('游戏列表加载失败');
   }
@@ -112,7 +115,14 @@ export async function createGame(input: { titleZh: string; titleEn: string; rom:
   }
 }
 
-export async function updateNames(id: string, input: { titleZh: string; titleEn: string }): Promise<void> {
+export async function updateNames(id: string, input: {
+  titleZh: string;
+  titleEn: string;
+  description: string;
+  category: string;
+  published: boolean;
+  featured: boolean;
+}): Promise<void> {
   const response = await request(API.adminGame(id), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -129,6 +139,26 @@ export async function updateCover(id: string, cover: File): Promise<void> {
   const response = await request(API.adminGameCover(id), { method: 'PUT', body });
   if (!response.ok) {
     throw new Error(await readError(response));
+  }
+}
+
+export async function replaceRom(id: string, rom: File): Promise<void> {
+  const body = new FormData();
+  body.set('rom', rom);
+  const response = await request(API.adminGameRom(id), { method: 'PUT', body });
+  if (!response.ok && response.status !== 204) {
+    throw new Error(await readError(response));
+  }
+}
+
+export async function changePassword(current: string, next: string): Promise<void> {
+  const response = await request(API.adminPassword, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current, next }),
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 401 ? '当前密码不正确' : '密码至少 8 位');
   }
 }
 

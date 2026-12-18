@@ -19,6 +19,8 @@ public:
   void step(int cpuCycle);
   void finish();
   void setOutputEnabled(bool enabled) { outputEnabled_ = enabled; }
+  void copyRegisters(std::uint8_t* destination) const;
+  void replayRegisters(const std::uint8_t* source, bool frameIrq, int clock);
   const std::array<float, samplesPerFrame>& samples() const { return samples_; }
 
 private:
@@ -105,6 +107,7 @@ private:
   Noise noise_;
   Dpcm dpcm_;
   std::array<float, samplesPerFrame> samples_{};
+  std::array<std::uint8_t, 24> registerFile_{};
   std::uint8_t statusReg_ = 0;
   std::uint8_t frameCounter_ = 0;
   bool frameInterrupt_ = false;

@@ -8,7 +8,9 @@ export type WorkerRequest =
   | { type: 'speed'; speed: number }
   | { type: 'start'; generation?: number }
   | { type: 'pause' | 'snapshot' | 'dispose' }
-  | { type: 'import'; bytes: Uint8Array };
+  | { type: 'import'; bytes: Uint8Array }
+  | { type: 'exportState' }
+  | { type: 'importState'; bytes: Uint8Array };
 
 export type WorkerFrame = {
   keyframe: boolean;
@@ -20,5 +22,6 @@ export type WorkerResponse =
   | { type: 'loaded'; ok: boolean; battery: boolean; save: Uint8Array | null }
   | { type: 'tick'; steps: number; frame: WorkerFrame | null; audio: Float32Array; save: Uint8Array | null; generation?: number }
   | { type: 'snapshot'; save: Uint8Array | null }
+  | { type: 'state'; bytes: Uint8Array }
   | { type: 'disposed'; save: Uint8Array | null }
   | { type: 'error'; message: string };

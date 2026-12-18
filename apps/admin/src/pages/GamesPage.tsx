@@ -18,12 +18,13 @@ import {
   TableHead,
   TablePagination,
   TableRow,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { slugifyEnglishName, type GameItem } from '@nes/shared';
-import { createGame, formatDateTime, listGames, removeGame, updateCover, updateNames } from '../api';
+import { createGame, formatDateTime, listGames, removeGame, replaceRom, updateCover, updateNames } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
 
 export function GamesPage() {
@@ -33,6 +34,7 @@ export function GamesPage() {
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [coverGame, setCoverGame] = useState<GameItem | null>(null);
+  const [romGame, setRomGame] = useState<GameItem | null>(null);
   const [nameGame, setNameGame] = useState<GameItem | null>(null);
   const [deleteGame, setDeleteGame] = useState<GameItem | null>(null);
   const [query, setQuery] = useState('');
@@ -163,8 +165,9 @@ export function GamesPage() {
                   </TableCell>
                   <TableCell>{formatDateTime(game.createdAt)}</TableCell>
                   <TableCell align="right">
-                    <Button size="small" onClick={() => setNameGame(game)}>编辑名称</Button>
+                    <Button size="small" onClick={() => setNameGame(game)}>编辑资料</Button>
                     <Button size="small" onClick={() => setCoverGame(game)}>更换封面</Button>
+                    <Button size="small" onClick={() => setRomGame(game)}>更换 ROM</Button>
                     <Button size="small" color="error" onClick={() => setDeleteGame(game)}>删除</Button>
                   </TableCell>
                 </TableRow>
@@ -215,6 +218,17 @@ export function GamesPage() {
           onSaved={() => {
             setCoverGame(null);
             setNotice('已更换封面');
+            void load();
+          }}
+        />
+      ) : null}
+      {romGame ? (
+        <RomDialog
+          game={romGame}
+          onClose={() => setRomGame(null)}
+          onSaved={() => {
+            setRomGame(null);
+            setNotice('已更换 ROM');
             void load();
           }}
         />
@@ -361,6 +375,10 @@ function NameDialog({
 }) {
   const [titleZh, setTitleZh] = useState(game.titleZh);
   const [titleEn, setTitleEn] = useState(game.titleEn);
+  const [description, setDescription] = useState(game.description);
+  const [category, setCategory] = useState(game.category);
+  const [published, setPublished] = useState(game.published);
+  const [featured, setFeatured] = useState(game.featured);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -374,7 +392,14 @@ function NameDialog({
     setSaving(true);
     setError('');
     try {
-      await updateNames(game.id, { titleZh: titleZh.trim(), titleEn: titleEn.trim() });
+      await updateNames(game.id, {
+        titleZh: titleZh.trim(),
+        titleEn: titleEn.trim(),
+        description: description.trim(),
+        category: category.trim(),
+        published,
+        featured,
+      });
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : '操作失败');
@@ -385,7 +410,7 @@ function NameDialog({
   return (
     <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
       <Box component="form" onSubmit={(event) => void submit(event)}>
-        <DialogTitle>编辑名称</DialogTitle>
+        <DialogTitle>编辑资料</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error ? <Alert severity="error">{error}</Alert> : null}
@@ -405,6 +430,63 @@ function NameDialog({
               fullWidth
               helperText="修改英文名会改变 /play/ 后面的地址。旧的英文地址不再保留。"
             />
+            <TextField label="简介" value={description} onChange={(event) => setDescription(event.target.value)} fullWidth multiline minRows={3} />
+            <TextField label="分类" value={category} onChange={(event) => setCategory(event.target.value)} fullWidth />
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Switch checked={published} onChange={(event) => setPublished(event.target.checked)} />
+              <Typography>公开</Typography>
+              <Switch checked={featured} onChange={(event) => setFeatured(event.target.checked)} />
+              <Typography>推荐</Typography>
+            </Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} disabled={saving}>取消</Button>
+          <Button type="submit" variant="contained" disabled={saving}>{saving ? '保存中' : '保存'}</Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}
+
+function RomDialog({
+  game,
+  onClose,
+  onSaved,
+}: {
+  game: GameItem;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [rom, setRom] = useState<File | null>(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!rom) {
+      setError('请选择 ROM');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await replaceRom(game.id, rom);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '操作失败');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+      <Box component="form" onSubmit={(event) => void submit(event)}>
+        <DialogTitle>更换 ROM</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {error ? <Alert severity="error">{error}</Alert> : null}
+            <FileField label="选择 ROM" accept=".nes,application/octet-stream" file={rom} onChange={setRom} />
           </Stack>
         </DialogContent>
         <DialogActions>

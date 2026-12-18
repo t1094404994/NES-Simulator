@@ -16,7 +16,19 @@ function warm(game: GameItem) {
   void loadRom(game.id);
 }
 
-export function GameCard({ game, index, recent = false }: { game: GameItem; index: number; recent?: boolean }) {
+export function GameCard({
+  game,
+  index,
+  recent = false,
+  favorite = false,
+  onFavorite,
+}: {
+  game: GameItem;
+  index: number;
+  recent?: boolean;
+  favorite?: boolean;
+  onFavorite?: () => void;
+}) {
   const { locale, m } = useI18n();
   const title = gameTitle(game, locale);
   const transitionName = recent ? undefined : `game-cover-${game.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -53,6 +65,21 @@ export function GameCard({ game, index, recent = false }: { game: GameItem; inde
           transitionName={transitionName}
         />
         <span className="game-card-shade" />
+        {onFavorite ? (
+          <button
+            type="button"
+            className="game-favorite"
+            aria-pressed={favorite}
+            aria-label={m.favorite}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onFavorite();
+            }}
+          >
+            {favorite ? '♥' : '♡'}
+          </button>
+        ) : null}
         <span className="game-play">
           <span className="game-play-icon" aria-hidden="true">▶</span>
           {m.instantPlay}

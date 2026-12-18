@@ -66,6 +66,14 @@ export class CpuBus{
   public setControllerR(controller:Controller):void{
     this.controllerR=controller;
   }
+
+  public exportRam(): Uint8Array {
+    return this.cpuRam.copy();
+  }
+
+  public importRam(data: Uint8Array): void {
+    this.cpuRam.replace(data);
+  }
   //清除
   public clear():void{
     this.cpuRam.clear();

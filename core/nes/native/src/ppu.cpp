@@ -24,6 +24,40 @@ constexpr std::array<std::array<std::uint8_t, 3>, 64> palette{{
 
 } // namespace
 
+Ppu::View Ppu::view() const {
+  return {
+    ctrl_, mask_, status_, oamAddress_, fineX_, dataBuffer_,
+    addressLatch_, evenFrame_, suppressVblank_,
+    scanline_, dot_, frameFinished_, nmiDelayDots_,
+    address_, tempAddress_,
+  };
+}
+
+void Ppu::applyView(const View& view) {
+  ctrl_ = view.ctrl;
+  mask_ = view.mask;
+  status_ = view.status;
+  oamAddress_ = view.oamAddress;
+  fineX_ = view.fineX;
+  dataBuffer_ = view.dataBuffer;
+  addressLatch_ = view.addressLatch;
+  evenFrame_ = view.evenFrame;
+  suppressVblank_ = view.suppressVblank;
+  scanline_ = view.scanline;
+  dot_ = view.dot;
+  frameFinished_ = view.frameFinished;
+  nmiDelayDots_ = view.nmiDelayDots;
+  address_ = view.address;
+  tempAddress_ = view.tempAddress;
+  bgValid_ = false;
+  bgLine_ = spriteLine_ = -2;
+  ++renderEpoch_;
+  ++oamEpoch_;
+}
+
+void Ppu::copyOam(std::uint8_t* destination) const { oam_.copyBytes(destination); }
+void Ppu::replaceOam(const std::uint8_t* source) { oam_.replaceBytes(source); }
+
 void Ppu::reset() {
   ctrl_ = mask_ = status_ = oamAddress_ = fineX_ = dataBuffer_ = spriteCount_ = 0;
   address_ = tempAddress_ = 0;

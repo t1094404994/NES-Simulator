@@ -29,6 +29,8 @@ public:
   std::uint8_t read(std::uint16_t address) override;
   void write(std::uint16_t address, std::uint8_t value) override;
   std::array<std::uint8_t, 256> readPage(std::uint8_t page);
+  void copyRam(std::uint8_t* destination) const;
+  void replaceRam(const std::uint8_t* source);
 
 private:
   Cartridge& cartridge_;

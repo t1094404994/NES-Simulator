@@ -24,4 +24,12 @@ export class CpuRam{
   public getPage(address:number):Uint8Array{
     return this.ram.subarray(address,address+256);
   }
+
+  public copy(): Uint8Array {
+    return this.ram.slice();
+  }
+
+  public replace(data: Uint8Array): void {
+    this.ram.set(data.subarray(0, 2048));
+  }
 }

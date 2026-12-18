@@ -88,4 +88,9 @@ export class Mapper0 implements Mapper{
       console.warn(busAddress+':'+value+'MAPPER0(没有MAPPER)不支持ppuWritePt');
     }
   }
+
+  public exportRegisters(): Uint8Array { return new Uint8Array(); }
+  public importRegisters(): void {}
+  public exportChrRam(): Uint8Array | null { return this.chRamPtrUint8Array ? this.chRamPtrUint8Array.slice() : null; }
+  public importChrRam(data: Uint8Array): void { this.chRamPtrUint8Array?.set(data.subarray(0, this.chRamPtrUint8Array.length)); }
 }

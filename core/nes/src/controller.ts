@@ -112,4 +112,19 @@ export class Controller{
     }
     this.curKeyState[button]=pressed;
   }
+
+  public exportButtons(): { bits: number; strobe: boolean } {
+    let bits = 0;
+    for (let i = 0; i < 8; i += 1) {
+      if (this.curKeyState?.[i]) bits |= 1 << i;
+    }
+    return { bits, strobe: this.strobe };
+  }
+
+  public importButtons(bits: number, strobe: boolean): void {
+    if (!this.curKeyState) this.curKeyState = new Array(8).fill(false);
+    for (let i = 0; i < 8; i += 1) this.curKeyState[i] = (bits & (1 << i)) !== 0;
+    this.strobe = strobe;
+    this.saveKeyState();
+  }
 }

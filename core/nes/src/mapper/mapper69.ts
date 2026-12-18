@@ -173,4 +173,28 @@ export class Mapper69 implements Mapper{
       this.chRam[(bank*0x400+(a&0x3ff))&0x1fff]=value;
     }
   }
+
+  public exportRegisters(): Uint8Array {
+    const flags = (this.ramSelect ? 1 : 0) | (this.ramProtect ? 2 : 0) | (this.irqEnable ? 4 : 0) | (this.irqCount ? 8 : 0);
+    return Uint8Array.of(this.command & 255, ...this.chr.map((bank) => bank & 255), this.prg6000 & 255, this.prg8 & 255, this.prgA & 255, this.prgC & 255, flags, this.irqCounter & 255, (this.irqCounter >> 8) & 255, this.nametableMirror & 255);
+  }
+
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 17) throw new Error('invalid mapper state');
+    this.command = data[0];
+    for (let i = 0; i < 8; i += 1) this.chr[i] = data[1 + i];
+    this.prg6000 = data[9];
+    this.prg8 = data[10];
+    this.prgA = data[11];
+    this.prgC = data[12];
+    this.ramSelect = (data[13] & 1) !== 0;
+    this.ramProtect = (data[13] & 2) !== 0;
+    this.irqEnable = (data[13] & 4) !== 0;
+    this.irqCount = (data[13] & 8) !== 0;
+    this.irqCounter = data[14] | (data[15] << 8);
+    this.nametableMirror = data[16];
+  }
+
+  public exportChrRam(): Uint8Array | null { return this.vromUint8Array ? null : this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { if (!this.vromUint8Array) this.chRam.set(data.subarray(0, this.chRam.length)); }
 }

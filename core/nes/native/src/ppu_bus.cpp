@@ -1,10 +1,13 @@
 #include "ppu_bus.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace nes {
 
 void OamRam::reset() { bytes_.fill(0); }
+void OamRam::copyBytes(std::uint8_t* destination) const { std::copy(bytes_.begin(), bytes_.end(), destination); }
+void OamRam::replaceBytes(const std::uint8_t* source) { std::copy_n(source, bytes_.size(), bytes_.begin()); }
 std::uint8_t OamRam::read(std::uint8_t address) const { return bytes_[address]; }
 void OamRam::write(std::uint8_t address, std::uint8_t value) { bytes_[address] = value; }
 
@@ -24,6 +27,28 @@ Sprite OamRam::sprite(std::uint8_t index, bool tall) const {
 void PpuBus::reset() {
   for (auto& table : nametables_) table.fill(0);
   palette_.fill(0);
+  bump();
+}
+
+void PpuBus::copyNametables(std::uint8_t* destination) const {
+  for (std::size_t i = 0; i < nametables_.size(); ++i) {
+    std::copy(nametables_[i].begin(), nametables_[i].end(), destination + i * 1024);
+  }
+}
+
+void PpuBus::replaceNametables(const std::uint8_t* source) {
+  for (std::size_t i = 0; i < nametables_.size(); ++i) {
+    std::copy_n(source + i * 1024, nametables_[i].size(), nametables_[i].begin());
+  }
+  bump();
+}
+
+void PpuBus::copyPalette(std::uint8_t* destination) const {
+  std::copy(palette_.begin(), palette_.end(), destination);
+}
+
+void PpuBus::replacePalette(const std::uint8_t* source) {
+  std::copy_n(source, palette_.size(), palette_.begin());
   bump();
 }
 

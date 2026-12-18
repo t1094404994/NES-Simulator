@@ -5,6 +5,7 @@ import VideogameAssetIcon from '@mui/icons-material/VideogameAsset';
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Stack,
@@ -14,12 +15,12 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from '@mui/material';
-import type { ReactNode } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { AdminStats } from '@nes/shared';
-import { formatDateTime, loadStats } from '../api';
+import { changePassword, formatDateTime, loadStats } from '../api';
 import { Chart } from '../charts/Chart';
 import { playBarOption, playPieOption } from '../charts/options';
 import { ArtNumber, type ArtTone } from '../components/ArtNumber';
@@ -136,6 +137,30 @@ export function DashboardPage() {
             <StatCard label="累计游玩次数" value={stats.plays.total} icon={<SportsEsportsIcon />} tone="pink" />
             <StatCard label="游戏数量" value={stats.games} icon={<VideogameAssetIcon />} tone="lime" />
           </Box>
+          <Card>
+            <CardContent>
+              <Typography variant="h6">近 14 日</Typography>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>日期</TableCell>
+                    <TableCell>访问</TableCell>
+                    <TableCell>游玩</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {stats.daily.map((row) => (
+                    <TableRow key={row.day}>
+                      <TableCell>{row.day}</TableCell>
+                      <TableCell>{row.visits}</TableCell>
+                      <TableCell>{row.plays}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+          <PasswordCard />
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: '1.5fr 1fr' } }}>
             <ChartPanel title="游玩对比" hint="柱形图展示游玩次数最高的 10 款游戏，对比游玩次数和游玩人数。">
               {barOption && stats.gameStats.length > 0 ? (
@@ -202,5 +227,41 @@ export function DashboardPage() {
         </>
       ) : null}
     </Stack>
+  );
+}
+
+function PasswordCard() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      await changePassword(current, next);
+      setCurrent('');
+      setNext('');
+      setMessage('密码已更新');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '修改失败');
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent>
+        <Typography variant="h6">修改密码</Typography>
+        <Box component="form" onSubmit={(event) => void submit(event)} sx={{ display: 'grid', gap: 2, maxWidth: 420, mt: 2 }}>
+          {error ? <Alert severity="error">{error}</Alert> : null}
+          {message ? <Alert severity="success">{message}</Alert> : null}
+          <TextField label="当前密码" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} required />
+          <TextField label="新密码" type="password" value={next} onChange={(event) => setNext(event.target.value)} required />
+          <Button type="submit" variant="contained">保存</Button>
+        </Box>
+      </CardContent>
+    </Card>
   );
 }

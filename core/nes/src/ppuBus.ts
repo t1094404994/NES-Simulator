@@ -106,6 +106,26 @@ export class PpuBus{
     this.vramEpoch++;
   }
 
+  public exportNametables(): Uint8Array {
+    const out = new Uint8Array(4096);
+    for (let i = 0; i < 4; i += 1) out.set(this.nameTables[i], i * 1024);
+    return out;
+  }
+
+  public importNametables(data: Uint8Array): void {
+    for (let i = 0; i < 4; i += 1) this.nameTables[i].set(data.subarray(i * 1024, (i + 1) * 1024));
+    this.bump();
+  }
+
+  public exportPalette(): Uint8Array {
+    return this.palette.slice();
+  }
+
+  public importPalette(data: Uint8Array): void {
+    this.palette.set(data.subarray(0, 32));
+    this.bump();
+  }
+
   /** 扫描线渲染器用：每条扫描线时钟一次 MMC3 IRQ（约等于硬件 A12） */
   public clockMapperIrq():void{
     this.cartridgeReader?.mapper?.notifyA12Rise?.();

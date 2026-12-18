@@ -57,6 +57,15 @@ export interface Mapper{
   /** 电池档字节。没有则使用 addRam。 */
   exportBattery?:()=>Uint8Array,
   importBattery?:(data:Uint8Array)=>void,
+  /** 功能模型里的 mapper 寄存器。派生 bank 偏移不放进去。 */
+  exportRegisters?:()=>Uint8Array,
+  importRegisters?:(data:Uint8Array)=>void,
+  exportChrRam?:()=>Uint8Array|null,
+  importChrRam?:(data:Uint8Array)=>void,
+  exportExtraChr?:()=>Uint8Array|null,
+  importExtraChr?:(data:Uint8Array)=>void,
+  exportEeprom?:()=>Uint8Array|null,
+  importEeprom?:(data:Uint8Array)=>void,
 }
 
 const MAPPER_FACTORIES:Record<number,MapperCtor>={

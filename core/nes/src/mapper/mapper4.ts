@@ -245,6 +245,48 @@ export class Mapper4 implements Mapper{
     return this.vromUint8Array[addr];
   }
 
+  public exportRegisters(): Uint8Array {
+    const out = new Uint8Array(21);
+    out[0] = this.bankSelect & 255;
+    out[1] = this.prgMode & 255;
+    out[2] = this.chrMode & 255;
+    out[3] = this.wramEnable ? 1 : 0;
+    out[4] = this.wramWriteProtect ? 1 : 0;
+    out[5] = this.irqLatch & 255;
+    out[6] = this.irqCounter & 255;
+    out[7] = this.irqReload ? 1 : 0;
+    out[8] = this.irqEnable ? 1 : 0;
+    out[9] = this.prgOuter & 255;
+    out[10] = this.useOuterBanking ? 1 : 0;
+    out[11] = this.nametableMirror & 255;
+    out[12] = this.chrNametable ? 1 : 0;
+    for (let i = 0; i < 8; i += 1) out[13 + i] = this.bankRegs[i] & 255;
+    return out;
+  }
+
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 21) throw new Error('invalid mapper state');
+    this.bankSelect = data[0];
+    this.prgMode = data[1];
+    this.chrMode = data[2];
+    this.wramEnable = data[3] !== 0;
+    this.wramWriteProtect = data[4] !== 0;
+    this.irqLatch = data[5];
+    this.irqCounter = data[6];
+    this.irqReload = data[7] !== 0;
+    this.irqEnable = data[8] !== 0;
+    this.prgOuter = data[9];
+    this.useOuterBanking = data[10] !== 0;
+    this.nametableMirror = data[11];
+    this.chrNametable = data[12] !== 0;
+    for (let i = 0; i < 8; i += 1) this.bankRegs[i] = data[13 + i];
+    this.updatePrgOffsets();
+    this.updateChrOffsets();
+  }
+
+  public exportChrRam(): Uint8Array | null { return this.chRamPtrUint8Array ? this.chRamPtrUint8Array.slice() : null; }
+  public importChrRam(data: Uint8Array): void { this.chRamPtrUint8Array?.set(data.subarray(0, this.chRamPtrUint8Array.length)); }
+
   public ppuWritePt(busAddress:number,value:number):void{
     if(this.cartridge.vromNum===0){
       const addr=this.chrAddress(busAddress);

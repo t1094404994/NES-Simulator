@@ -249,7 +249,23 @@ void Apu::reset() {
   clockCount_ = lastCycle_ = 0;
 }
 
+void Apu::copyRegisters(std::uint8_t* destination) const {
+  std::copy(registerFile_.begin(), registerFile_.end(), destination);
+}
+
+void Apu::replayRegisters(const std::uint8_t* source, bool frameIrq, int clock) {
+  reset();
+  registerFile_.fill(0);
+  for (std::uint8_t index = 0; index < 24; ++index) {
+    if (index == 0x14) continue;
+    write(index, source[index], 0);
+  }
+  frameInterrupt_ = frameIrq;
+  clockCount_ = clock;
+}
+
 void Apu::write(std::uint8_t index, std::uint8_t value, int cpuCycle) {
+  if (index < registerFile_.size()) registerFile_[index] = value;
   if (cpuCycle < 0) throw std::invalid_argument("negative APU cycle");
   if (index <= 3) pulse0_.write(index, value);
   else if (index <= 7) pulse1_.write(index - 4, value);

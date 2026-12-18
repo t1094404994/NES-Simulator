@@ -5,6 +5,10 @@ export interface GameItem {
   titleEn: string;
   slug: string | null;
   coverUrl: string;
+  description: string;
+  category: string;
+  published: boolean;
+  featured: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -23,11 +27,18 @@ export interface GameStat {
   lastPlayedAt: number | null;
 }
 
+export interface DailyStat {
+  day: string;
+  visits: number;
+  plays: number;
+}
+
 export interface AdminStats {
   visitors: { total: number; today: number };
   plays: { total: number };
   games: number;
   gameStats: GameStat[];
+  daily: DailyStat[];
 }
 
 export const API = {
@@ -43,8 +54,16 @@ export const API = {
   adminLogout: '/api/admin/logout',
   adminMe: '/api/admin/me',
   adminStats: '/api/admin/stats',
+  adminPassword: '/api/admin/password',
+  adminGameRom: (id: string) => `/api/admin/games/${id}/rom`,
   trackVisit: '/api/track/visit',
   trackPlay: '/api/track/play',
+  authRegister: '/api/auth/register',
+  authLogin: '/api/auth/login',
+  authLogout: '/api/auth/logout',
+  authMe: '/api/auth/me',
+  favorites: '/api/me/favorites',
+  cloudState: '/api/me/states',
 } as const;
 
 export function apiUrl(base: string, path: string): string {
@@ -69,6 +88,10 @@ export function toGameItem(game: {
   updatedAt?: number;
   coverExt?: string | null;
   coverRev?: number;
+  description?: string;
+  category?: string;
+  published?: boolean;
+  featured?: boolean;
 }): GameItem {
   const rev = game.coverRev ?? 0;
   return {
@@ -78,6 +101,10 @@ export function toGameItem(game: {
     titleEn: game.titleEn ?? '',
     slug: game.slug ?? null,
     coverUrl: game.coverExt ? `/covers/${game.id}.${game.coverExt}?v=${rev}` : API.cover(game.id),
+    description: game.description ?? '',
+    category: game.category ?? '',
+    published: game.published ?? true,
+    featured: game.featured ?? false,
     createdAt: game.createdAt,
     updatedAt: game.updatedAt ?? game.createdAt,
   };

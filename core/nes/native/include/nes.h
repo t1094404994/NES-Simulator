@@ -21,7 +21,8 @@ typedef enum nes_status {
   NES_INVALID_SAVE_SIZE = 7,
   NES_NO_FRAME = 8,
   NES_INTERNAL_ERROR = 9,
-  NES_OUT_OF_MEMORY = 10
+  NES_OUT_OF_MEMORY = 10,
+  NES_INVALID_STATE = 11
 } nes_status;
 
 typedef enum nes_button {
@@ -93,6 +94,14 @@ nes_status nes_export_save(nes_handle* handle, uint8_t* data, size_t capacity);
 nes_status nes_import_save(nes_handle* handle, const uint8_t* data, size_t size);
 /* Reports and clears whether battery RAM changed since the last poll or load. */
 nes_status nes_take_save_dirty(nes_handle* handle, int32_t* dirty);
+
+/*
+ * Machine state is the shared functional model, not a dump of native structs.
+ * Export after a completed frame. Import requires the same ROM image that was loaded.
+ */
+nes_status nes_get_state_size(nes_handle* handle, size_t* size);
+nes_status nes_export_state(nes_handle* handle, uint8_t* data, size_t capacity);
+nes_status nes_import_state(nes_handle* handle, const uint8_t* data, size_t size);
 
 /* Calls using the same handle must be serialized by the caller. */
 

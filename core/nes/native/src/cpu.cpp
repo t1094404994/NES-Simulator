@@ -70,6 +70,15 @@ void Cpu::reset() {
   nmiPending_ = irqPending_ = halted_ = false;
 }
 
+void Cpu::importArch(CpuState state, bool nmiPending, unsigned irqLine, int cycleFrame) {
+  state_ = state;
+  nmiPending_ = nmiPending;
+  irqCounter_ = irqLine;
+  cycleFrame_ = cycleFrame;
+  cycles_ = 0;
+  halted_ = false;
+}
+
 void Cpu::requestNmi(unsigned delayInstructions) {
   nmiPending_ = true;
   nmiDelay_ = std::max(nmiDelay_, delayInstructions);

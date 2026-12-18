@@ -949,6 +949,8 @@ export class Apu{
   //CPU总线
   private cpuBus:CpuBus;
   private outputEnabled=true;
+  private registerFile=new Uint8Array(24);
+  private frameIrq=false;
   constructor(){
     this.square0=new SquareWave(0);
     this.square1=new SquareWave(1);
@@ -993,8 +995,30 @@ export class Apu{
     this.dpcm.setCpuBus(this.cpuBus);
   }
 
+  public exportRegisters(): Uint8Array {
+    return this.registerFile.slice();
+  }
+
+  public exportClock(): { frameIrq: boolean; clock: number } {
+    return { frameIrq: this.frameInterrupt, clock: this.clockCnt & 0xffff };
+  }
+
+  /** 用寄存器文件重放。混音缓冲由转换器清掉，不进入功能模型。 */
+  public importRegisters(regs: Uint8Array, frameIrq: boolean, clock: number): void {
+    this.reset();
+    const next = regs.subarray(0, 24);
+    for (let index = 0; index < next.length; index += 1) {
+      if (index === 0x14) continue;
+      this.setData(index, next[index]);
+    }
+    this.frameIrq = frameIrq;
+    this.frameInterrupt = frameIrq;
+    this.clockCnt = clock & 0xffff;
+  }
+
   //CPU向APU的各个寄存器写入数据
   public setData(index:number,value:number):void{
+    if (index >= 0 && index < 24) this.registerFile[index] = value & 0xff;
     if (index >= 0 && index <= 3){
       //写入方波0的寄存器
       this.square0.writeData(index, value, this.statusReg.getPulse0());

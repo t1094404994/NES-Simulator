@@ -5,6 +5,8 @@ import { Ppu } from './ppu';
 import { PpuBus } from './ppuBus';
 import { Controller, NesButton } from './controller';
 import { Apu, SAMPLE_PER_FRAME, SAMPLE_PER_SEC } from './apu';
+import { applyJsTail, exportJsMachine, importJsMachine } from './jsStateConverter';
+import { CORE_JS } from './machineState';
 
 export const NES_WIDTH = 256;
 export const NES_HEIGHT = 240;
@@ -349,6 +351,75 @@ export class Nes {
       return null;
     }
     return new Uint8Array(mapper.addRam.slice(0));
+  }
+
+  /** 导出当前主机事实。调用方应在一帧已经结束、核心暂停时调用。 */
+  exportState(): Uint8Array {
+    if (!this.romLoaded) throw new Error('no ROM');
+    const mapper = this.cartridge.mapper;
+    const left = this.controllerL.exportButtons();
+    const right = this.controllerR.exportButtons();
+    const apu = this.apu.exportClock();
+    return exportJsMachine({
+      rom: new Uint8Array(this.cartridge.cartridgeData),
+      mapper: this.cartridge.mapperId,
+      cpu: this.cpu.exportExecution(),
+      ram: this.cpubus.exportRam(),
+      ppu: this.ppu.exportMachine(),
+      nametables: this.ppuBus.exportNametables(),
+      palette: this.ppuBus.exportPalette(),
+      buttons: [left.bits, right.bits],
+      strobes: [left.strobe, right.strobe],
+      apuRegs: this.apu.exportRegisters(),
+      apuFrameIrq: apu.frameIrq,
+      apuClock: apu.clock,
+      prgRam: mapper.addRamDataView ? mapper.addRamDataView.slice() : new Uint8Array(),
+      chrRam: mapper.exportChrRam?.() ?? new Uint8Array(),
+      extraChr: mapper.exportExtraChr?.() ?? new Uint8Array(),
+      eeprom: mapper.exportEeprom?.() ?? new Uint8Array(),
+      mapperRegs: mapper.exportRegisters?.() ?? new Uint8Array(),
+    });
+  }
+
+  /** 把功能模型写回当前核心。目标必须已经载入同一份 ROM。 */
+  importState(bytes: Uint8Array): void {
+    if (!this.romLoaded) throw new Error('no ROM');
+    const rom = new Uint8Array(this.cartridge.cartridgeData);
+    const state = importJsMachine(bytes, rom);
+    if (state.mapper !== this.cartridge.mapperId) throw new Error('machine state does not match this ROM');
+    const cpu = this.cpu.exportExecution();
+    const nextCpu = {
+      ...cpu,
+      pc: state.cpu.pc,
+      a: state.cpu.a,
+      x: state.cpu.x,
+      y: state.cpu.y,
+      sp: state.cpu.sp,
+      status: state.cpu.status,
+      nmiPending: state.cpu.nmiPending,
+      cycleFrame: state.cpu.cycleFrame,
+      irqCounter: state.cpu.irqCounter,
+    };
+    this.cpu.importExecution(state.coreKind === CORE_JS ? applyJsTail(nextCpu, state.execution) : nextCpu, state.coreKind === CORE_JS);
+    this.cpubus.importRam(state.ram);
+    this.ppu.importMachine({
+      ...state.ppu,
+      oam: state.oam,
+    });
+    this.ppuBus.importNametables(state.nametables);
+    this.ppuBus.importPalette(state.palette);
+    this.controllerL.importButtons(state.buttons[0], state.strobes[0]);
+    this.controllerR.importButtons(state.buttons[1], state.strobes[1]);
+    this.apu.importRegisters(state.apuRegs, state.apuFrameIrq, state.apuClock);
+    const mapper = this.cartridge.mapper;
+    if (mapper.addRamDataView && state.prgRam.length) {
+      mapper.addRamDataView.set(state.prgRam.subarray(0, mapper.addRamDataView.length));
+    }
+    if (state.chrRam.length) mapper.importChrRam?.(state.chrRam);
+    if (state.extraChr.length) mapper.importExtraChr?.(state.extraChr);
+    if (state.eeprom.length) mapper.importEeprom?.(state.eeprom);
+    if (state.mapperRegs.length) mapper.importRegisters?.(state.mapperRegs);
+    this.frameEncoder.requestKeyframe();
   }
 
   /** 写回电池档。长度和当前档不一致时忽略。 */

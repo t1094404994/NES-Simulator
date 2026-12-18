@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
@@ -21,9 +21,9 @@ import {
 import { resolveStoredNames } from './names';
 import { seedSourceGames, type SeedResult } from './seed';
 
-const DEFAULT_ADMIN_EMAIL = 'txz@nes.com';
-const DEFAULT_ADMIN_PASSWORD = 'fsdahieWarD213.Ak';
+const DEFAULT_ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'txz@nes.com';
 const ADMIN_ROLE = 'admin';
+const PLAYER_ROLE = 'player';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[4][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,6 +37,10 @@ const gameSelect = {
   slug: true,
   coverExt: true,
   coverRev: true,
+  description: true,
+  category: true,
+  published: true,
+  featured: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -119,6 +123,10 @@ function toStored(row: {
   slug: string | null;
   coverExt: string | null;
   coverRev: number;
+  description: string;
+  category: string;
+  published: boolean;
+  featured: boolean;
   createdAt: Date;
   updatedAt: Date;
 }): StoredGame {
@@ -133,6 +141,10 @@ function toStored(row: {
       updatedAt: row.updatedAt.getTime(),
       coverExt: row.coverExt,
       coverRev: row.coverRev,
+      description: row.description,
+      category: row.category,
+      published: row.published,
+      featured: row.featured,
     }),
     coverExt: row.coverExt,
   };
@@ -170,12 +182,43 @@ export class GameStore {
     return seedSourceGames(this.db(), sourceDir, this.dataDir);
   }
 
-  async list(): Promise<StoredGame[]> {
+  async list(options: {
+    publishedOnly?: boolean;
+    q?: string;
+    category?: string;
+    featured?: boolean;
+    sort?: string;
+    page?: number;
+    pageSize?: number;
+  } = {}): Promise<{ items: StoredGame[]; total: number }> {
     const rows = await this.db().game.findMany({
       orderBy: { createdAt: 'desc' },
-      select: gameSelect,
+      select: { ...gameSelect, lastPlayedAt: true },
     });
-    return rows.map(toStored);
+    const plays = await this.db().playDaily.groupBy({ by: ['gameId'], _sum: { plays: true } });
+    const playCount = new Map(plays.map((row) => [row.gameId, row._sum.plays ?? 0]));
+    const needle = options.q?.trim().toLocaleLowerCase() ?? '';
+    let items = rows.map(toStored).filter((game) => {
+      if (options.publishedOnly && !game.published) return false;
+      if (options.featured && !game.featured) return false;
+      if (options.category && game.category !== options.category) return false;
+      if (!needle) return true;
+      return `${game.title} ${game.titleZh} ${game.titleEn} ${game.category}`.toLocaleLowerCase().includes(needle);
+    });
+    if (options.sort === 'popular') {
+      items.sort((left, right) => (playCount.get(right.id) ?? 0) - (playCount.get(left.id) ?? 0));
+    } else if (options.sort === 'title') {
+      items.sort((left, right) => left.title.localeCompare(right.title, 'zh'));
+    } else if (options.sort === 'recent') {
+      const played = new Map(rows.map((row) => [row.id, row.lastPlayedAt?.getTime() ?? 0]));
+      items.sort((left, right) => (played.get(right.id) ?? 0) - (played.get(left.id) ?? 0));
+    }
+    const total = items.length;
+    if (options.page && options.pageSize) {
+      const start = (options.page - 1) * options.pageSize;
+      items = items.slice(start, start + options.pageSize);
+    }
+    return { items, total };
   }
 
   async get(id: string): Promise<StoredGame | null> {
@@ -339,6 +382,122 @@ export class GameStore {
     return updated;
   }
 
+  async updateProfile(id: string, input: {
+    titleZh: string;
+    titleEn: string;
+    description: string;
+    category: string;
+    published: boolean;
+    featured: boolean;
+  }): Promise<StoredGame> {
+    const named = await this.updateNames(id, input.titleZh, input.titleEn);
+    await this.db().game.update({
+      where: { id: named.id },
+      data: {
+        description: input.description.slice(0, 2000),
+        category: input.category.slice(0, 40),
+        published: input.published,
+        featured: input.featured,
+      },
+    });
+    const updated = await this.get(named.id);
+    if (!updated) throw new GameStoreError('failed to save game', 500);
+    return updated;
+  }
+
+  async replaceRom(id: string, rom: Buffer): Promise<void> {
+    this.assertId(id);
+    if (!isInesRom(rom)) throw new GameStoreError('rom is not an iNES file', 400);
+    const existing = await this.get(id);
+    if (!existing) throw new GameStoreError('not found', 404);
+    await writeRomFile(this.dataDir, id, rom);
+  }
+
+  async changePassword(userId: string, current: string, next: string): Promise<void> {
+    if (next.length < 8) throw new GameStoreError('password must be at least 8 characters', 400);
+    const user = await this.db().user.findUnique({ where: { id: userId } });
+    if (!user || !(await verifyPassword(current, user.passwordHash))) {
+      throw new GameStoreError('unauthorized', 401);
+    }
+    await this.db().user.update({
+      where: { id: userId },
+      data: { passwordHash: await hashPassword(next) },
+    });
+  }
+
+  async registerPlayer(email: string, password: string): Promise<SessionUser> {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized.includes('@') || password.length < 8) {
+      throw new GameStoreError('email and an 8 character password are required', 400);
+    }
+    try {
+      const user = await this.db().user.create({
+        data: {
+          id: randomUUID(),
+          email: normalized,
+          passwordHash: await hashPassword(password),
+          role: PLAYER_ROLE,
+        },
+      });
+      return { id: user.id, email: user.email, role: user.role };
+    } catch (error) {
+      if (isUniqueError(error)) throw new GameStoreError('email is already used', 400);
+      throw error;
+    }
+  }
+
+  async authenticatePlayer(email: string, password: string): Promise<SessionUser> {
+    const normalized = email.trim().toLowerCase();
+    const user = await this.db().user.findUnique({ where: { email: normalized } });
+    if (!user || user.role === ADMIN_ROLE || !(await verifyPassword(password, user.passwordHash))) {
+      throw new GameStoreError('unauthorized', 401);
+    }
+    return { id: user.id, email: user.email, role: user.role };
+  }
+
+  async listFavorites(userId: string): Promise<string[]> {
+    const rows = await this.db().favorite.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: { gameId: true },
+    });
+    return rows.map((row) => row.gameId);
+  }
+
+  async setFavorites(userId: string, gameIds: string[]): Promise<string[]> {
+    const unique = [...new Set(gameIds.filter((id) => ID_RE.test(id)))].slice(0, 200);
+    const existing = unique.length
+      ? await this.db().game.findMany({ where: { id: { in: unique } }, select: { id: true } })
+      : [];
+    const known = existing.map((row) => row.id);
+    await this.db().favorite.deleteMany({ where: { userId } });
+    if (known.length) {
+      await this.db().favorite.createMany({
+        data: known.map((gameId) => ({ userId, gameId })),
+      });
+    }
+    return known;
+  }
+
+  async readCloudState(userId: string, romKey: string, slot: number): Promise<Buffer | null> {
+    const row = await this.db().cloudState.findUnique({
+      where: { userId_romKey_slot: { userId, romKey, slot } },
+    });
+    return row ? Buffer.from(row.bytes) : null;
+  }
+
+  async writeCloudState(userId: string, romKey: string, slot: number, bytes: Buffer): Promise<void> {
+    if (slot < 1 || slot > 3 || bytes.length > 262144 || romKey.length > 80) {
+      throw new GameStoreError('invalid state', 400);
+    }
+    const payload = Uint8Array.from(bytes);
+    await this.db().cloudState.upsert({
+      where: { userId_romKey_slot: { userId, romKey, slot } },
+      create: { userId, romKey, slot, bytes: payload },
+      update: { bytes: payload },
+    });
+  }
+
   /** 没有默认管理员时写入一次。已存在则保留现有密码。 */
   async ensureAdmin(): Promise<boolean> {
     const existing = await this.db().user.findUnique({
@@ -348,15 +507,20 @@ export class GameStore {
     if (existing) {
       return false;
     }
+    const generated = !process.env.ADMIN_PASSWORD;
+    const password = process.env.ADMIN_PASSWORD || randomBytes(18).toString('base64url');
     try {
       await this.db().user.create({
         data: {
           id: randomUUID(),
           email: DEFAULT_ADMIN_EMAIL,
-          passwordHash: await hashPassword(DEFAULT_ADMIN_PASSWORD),
+          passwordHash: await hashPassword(password),
           role: ADMIN_ROLE,
         },
       });
+      if (generated) {
+        console.info(`Created admin ${DEFAULT_ADMIN_EMAIL}. One-time password: ${password}`);
+      }
       return true;
     } catch (error) {
       if (isUniqueError(error)) {
@@ -404,7 +568,7 @@ export class GameStore {
     if (!session) {
       return null;
     }
-    if (session.expiresAt.getTime() <= Date.now() || session.user.role !== ADMIN_ROLE) {
+    if (session.expiresAt.getTime() <= Date.now()) {
       await this.db().session.deleteMany({ where: { id } });
       return null;
     }
@@ -499,9 +663,23 @@ export class GameStore {
         };
       })
       .sort((left, right) => right.plays - left.plays || left.title.localeCompare(right.title, 'zh'));
+    const dailyVisits = await this.db().visit.groupBy({ by: ['day'], _count: { id: true } });
+    const dailyPlays = await this.db().playDaily.groupBy({ by: ['day'], _sum: { plays: true } });
+    const days = Array.from({ length: 14 }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (13 - index));
+      return shanghaiDay(date);
+    });
+    const visitByDay = new Map(dailyVisits.map((row) => [row.day, row._count.id]));
+    const playByDay = new Map(dailyPlays.map((row) => [row.day, row._sum.plays ?? 0]));
     return {
       visitors: { total: totalVisitors, today: todayVisits },
       plays: { total: playSum._sum.plays ?? 0 },
+      daily: days.map((day) => ({
+        day,
+        visits: visitByDay.get(day) ?? 0,
+        plays: playByDay.get(day) ?? 0,
+      })),
       games: games.length,
       gameStats,
     };

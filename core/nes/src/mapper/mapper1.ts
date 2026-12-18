@@ -217,6 +217,38 @@ export class Mapper1 implements Mapper{
   }
 
   //PPU写入图案表
+  public exportRegisters(): Uint8Array {
+    return Uint8Array.of(
+      this.regCtrl.getData() & 255,
+      this.numWrite & 255,
+      this.regLoad & 255,
+      this.ptSelect4kbLo & 255,
+      this.ptSelect4kbHi & 255,
+      this.ptSelect8kb & 255,
+      this.prgSelect16kbLo & 255,
+      this.prgSelect16kbHi & 255,
+      this.prgSelect32kb & 255,
+      this.nametableMirror & 255,
+    );
+  }
+
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 10) throw new Error('invalid mapper state');
+    this.regCtrl.setData(data[0]);
+    this.numWrite = data[1];
+    this.regLoad = data[2];
+    this.ptSelect4kbLo = data[3];
+    this.ptSelect4kbHi = data[4];
+    this.ptSelect8kb = data[5];
+    this.prgSelect16kbLo = data[6];
+    this.prgSelect16kbHi = data[7];
+    this.prgSelect32kb = data[8];
+    this.nametableMirror = data[9];
+  }
+
+  public exportChrRam(): Uint8Array | null { return this.chRamPtrUint8Array ? this.chRamPtrUint8Array.slice() : null; }
+  public importChrRam(data: Uint8Array): void { this.chRamPtrUint8Array?.set(data.subarray(0, this.chRamPtrUint8Array.length)); }
+
   public ppuWritePt(busAddress:number,value:number):void{
     if(this.cartridge.vromNum===0){
       this.chRamPtrUint8Array[busAddress]=value;

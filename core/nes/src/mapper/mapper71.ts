@@ -57,4 +57,13 @@ export class Mapper71 implements Mapper{
   public ppuWritePt(busAddress:number,value:number):void{
     this.chRam[busAddress&0x1fff]=value;
   }
+
+  public exportRegisters(): Uint8Array { return Uint8Array.of(this.prgBank & 255, this.nametableMirror & 255); }
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 2) throw new Error('invalid mapper state');
+    this.prgBank = data[0];
+    this.nametableMirror = data[1];
+  }
+  public exportChrRam(): Uint8Array | null { return this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { this.chRam.set(data.subarray(0, this.chRam.length)); }
 }

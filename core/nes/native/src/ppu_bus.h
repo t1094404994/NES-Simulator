@@ -20,6 +20,8 @@ struct Sprite {
 class OamRam {
 public:
   void reset();
+  void copyBytes(std::uint8_t* destination) const;
+  void replaceBytes(const std::uint8_t* source);
   std::uint8_t read(std::uint8_t address) const;
   void write(std::uint8_t address, std::uint8_t value);
   Sprite sprite(std::uint8_t index, bool tall) const;
@@ -32,6 +34,10 @@ class PpuBus {
 public:
   explicit PpuBus(Cartridge& cartridge) : cartridge_(cartridge) {}
   void reset();
+  void copyNametables(std::uint8_t* destination) const;
+  void replaceNametables(const std::uint8_t* source);
+  void copyPalette(std::uint8_t* destination) const;
+  void replacePalette(const std::uint8_t* source);
   void bump() { ++epoch_; }
   std::uint64_t epoch() const { return epoch_ + cartridge_.mapperEpoch(); }
   bool clockMapperIrq() { return cartridge_.clockMapperIrq(); }

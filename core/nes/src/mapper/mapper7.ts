@@ -60,4 +60,13 @@ export class Mapper7 implements Mapper{
   public ppuWritePt(busAddress:number,value:number):void{
     this.chRamPtrUint8Array[busAddress&0x1fff]=value;
   }
+
+  public exportRegisters(): Uint8Array { return Uint8Array.of(this.prgBank & 255, this.nametableMirror & 255); }
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 2) throw new Error('invalid mapper state');
+    this.prgBank = data[0];
+    this.nametableMirror = data[1];
+  }
+  public exportChrRam(): Uint8Array | null { return this.chRamPtrUint8Array.slice(); }
+  public importChrRam(data: Uint8Array): void { this.chRamPtrUint8Array.set(data.subarray(0, this.chRamPtrUint8Array.length)); }
 }

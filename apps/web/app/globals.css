@@ -141,6 +141,42 @@ a {
   box-sizing: border-box;
 }
 
+.site-footer {
+  width: min(100% - 40px, 1200px);
+  margin: 48px auto 32px;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  color: var(--gray-11, #888);
+  font-size: 14px;
+}
+
+.library-filters {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.game-favorite {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: white;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+
+.legal-page {
+  padding: 48px 0 80px;
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+
 .home-page {
   padding-bottom: 80px;
 }

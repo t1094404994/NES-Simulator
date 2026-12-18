@@ -105,6 +105,19 @@ export class Mapper33 implements Mapper{
     return this.vromUint8Array[this.chr1k(a)*0x400+(a&0x3ff)];
   }
 
+  public exportRegisters(): Uint8Array {
+    return Uint8Array.of(this.prg0, this.prg1, ...this.chr, this.nametableMirror & 255);
+  }
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 9) throw new Error('invalid mapper state');
+    this.prg0 = data[0];
+    this.prg1 = data[1];
+    for (let i = 0; i < 6; i += 1) this.chr[i] = data[2 + i];
+    this.nametableMirror = data[8];
+  }
+  public exportChrRam(): Uint8Array | null { return this.vromUint8Array ? null : this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { if (!this.vromUint8Array) this.chRam.set(data.subarray(0, this.chRam.length)); }
+
   public ppuWritePt(busAddress:number,value:number):void{
     if(!this.vromUint8Array){
       const a=busAddress&0x1fff;

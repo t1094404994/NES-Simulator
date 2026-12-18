@@ -3,7 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { JsonLd } from '@/components/JsonLd';
 import { PlayAbout } from '@/components/PlayAbout';
 import { coverSrc, type GameItem } from '@/lib/api';
-import { fetchGame } from '@/lib/games';
+import { fetchGame, fetchGames } from '@/lib/games';
 import { localePath, messagesFor, resolveLocale } from '@/lib/i18n';
 import { absoluteUrl, WEBSITE_ID } from '@/lib/seo';
 import { PlayClient } from './PlayClient';
@@ -31,7 +31,15 @@ export default async function PlayPage({ params }: PlayPageProps) {
     permanentRedirect(localePath(locale, gamePublicPath(game)));
   }
   const name = game ? gameTitle(game, locale) : '';
-  const description = game ? messages.playAbout(name) : messages.playGeneric;
+  const description = game?.description || (game ? messages.playAbout(name) : messages.playGeneric);
+  const catalog = game?.category ? await fetchGames() : null;
+  const related = (catalog ?? [])
+    .filter((item) => item.id !== game?.id && item.category === game?.category)
+    .slice(0, 6)
+    .map((item) => ({
+      href: localePath(locale, gamePublicPath(item)),
+      name: gameTitle(item, locale),
+    }));
   const path = game ? gamePublicPath(game) : '';
 
   return (
@@ -60,7 +68,7 @@ export default async function PlayPage({ params }: PlayPageProps) {
         />
       ) : null}
       <PlayClient initialGame={game ?? null} />
-      {game ? <PlayAbout name={name} locale={locale} path={path} /> : null}
+      {game ? <PlayAbout name={name} locale={locale} path={path} description={game.description || undefined} related={related} /> : null}
     </>
   );
 }

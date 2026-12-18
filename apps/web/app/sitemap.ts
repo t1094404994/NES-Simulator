@@ -59,6 +59,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }, 0) ?? 0;
   addPath(pages, '/', newest ? new Date(newest) : undefined, 'daily', 1);
   addPath(pages, '/play/local', undefined, 'monthly', 0.6);
+  addPath(pages, '/privacy', undefined, 'monthly', 0.3);
+  addPath(pages, '/terms', undefined, 'monthly', 0.3);
+  addPath(pages, '/copyright', undefined, 'monthly', 0.3);
+  addPath(pages, '/account', undefined, 'monthly', 0.3);
   if (!games) {
     throw new Error('游戏列表暂时无法加载');
   }

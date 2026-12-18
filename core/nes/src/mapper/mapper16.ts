@@ -232,4 +232,22 @@ export class Mapper16 implements Mapper{
       this.chRam[(bank*0x400+(a&0x3ff))&0x1fff]=value;
     }
   }
+
+  public exportRegisters(): Uint8Array {
+    return Uint8Array.of(this.prg & 255, ...this.chr.map((bank) => bank & 255), this.irqEnabled ? 1 : 0, this.irqCounter & 255, (this.irqCounter >> 8) & 255, this.nametableMirror & 255);
+  }
+
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 13) throw new Error('invalid mapper state');
+    this.prg = data[0];
+    for (let i = 0; i < 8; i += 1) this.chr[i] = data[1 + i];
+    this.irqEnabled = data[9] !== 0;
+    this.irqCounter = data[10] | (data[11] << 8);
+    this.nametableMirror = data[12];
+  }
+
+  public exportChrRam(): Uint8Array | null { return this.vromUint8Array ? null : this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { if (!this.vromUint8Array) this.chRam.set(data.subarray(0, this.chRam.length)); }
+  public exportEeprom(): Uint8Array { return this.eeprom.bytes.slice(); }
+  public importEeprom(data: Uint8Array): void { this.eeprom.bytes.set(data.subarray(0, 256)); }
 }

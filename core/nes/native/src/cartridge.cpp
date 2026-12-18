@@ -623,4 +623,140 @@ nes_status Cartridge::importSave(const std::uint8_t* data, std::size_t size) {
   return NES_OK;
 }
 
+void Cartridge::exportMachine(std::vector<std::uint8_t>& prg, std::vector<std::uint8_t>& chr,
+                              std::vector<std::uint8_t>& extra, std::vector<std::uint8_t>& eeprom,
+                              std::vector<std::uint8_t>& regs) const {
+  prg.assign(hasRam() ? ram_.begin() : ram_.end(), hasRam() ? ram_.end() : ram_.end());
+  chr.assign(chrRam_ ? chr_.begin() : chr_.end(), chrRam_ ? chr_.end() : chr_.end());
+  extra.assign(mapper_ == 74 ? extraChr_.begin() : extraChr_.end(), mapper_ == 74 ? extraChr_.end() : extraChr_.end());
+  eeprom.assign(mapper_ == 16 ? eeprom_.begin() : eeprom_.end(), mapper_ == 16 ? eeprom_.end() : eeprom_.end());
+  regs.clear();
+  const auto push = [&](unsigned value) { regs.push_back(static_cast<std::uint8_t>(value)); };
+  switch (mapper_) {
+  case 0: break;
+  case 1:
+    push(control_); push(writeCount_); push(shift_); push(chrLo_); push(chrHi_);
+    push(chrLo_); push(prgLo_); push(prgHi_); push(prgBank_); push(mirroring_);
+    break;
+  case 2: push(prgLo_); push(prgHi_); break;
+  case 3: case 87: push(chrBank_); break;
+  case 7: push(prgBank_); push(mirroring_); break;
+  case 11: case 66: case 140: push(prgBank_); push(chrBank_); break;
+  case 71: push(prgLo_); push(mirroring_); break;
+  case 4: case 74: case 118:
+    push(mmc3Select_); push(mmc3PrgMode_); push(mmc3ChrMode_); push(ramEnabled_); push(ramWriteProtected_);
+    push(irqLatch_); push(irqCounter_); push(irqReload_); push(irqEnabled_); push(mmc3Outer_);
+    push(mmc3OuterEnabled_); push(mirroring_); push(mapper_ == 118);
+    for (auto bank : mmc3Banks_) push(bank);
+    break;
+  case 9:
+    push(prgBank_);
+    for (auto bank : latchBanks_) push(bank);
+    for (auto latch : latches_) push(latch);
+    push(mirroring_);
+    break;
+  case 34: push(!chrRam_); push(prgBank_); push(chrLo_); push(chrHi_); break;
+  case 33:
+    push(prg8_[0]); push(prg8_[1]);
+    for (auto bank : chr1_) push(bank);
+    push(mirroring_);
+    break;
+  case 75:
+    push(prg8_[0]); push(prg8_[1]); push(prg8_[2]); push(chrLo_); push(chrHi_);
+    push(chrHigh_[0]); push(chrHigh_[1]);
+    break;
+  case 16:
+    push(prgBank_);
+    for (auto bank : mapperChr_) push(bank);
+    push(irqEnabled_); push(cycleCounter_); push(cycleCounter_ >> 8); push(mirroring_);
+    break;
+  case 23: case 25:
+    push(prg8_[0]); push(prg8_[1]);
+    for (auto bank : mapperChr_) push(bank);
+    push(irqLatch_); push(irqCounter_); push(0);
+    push((irqEnabled_ ? 1 : 0) | (irqEnableAfter_ ? 2 : 0) | (irqCycleMode_ ? 4 : 0));
+    push(cpuPrescaler_); push(mirroring_);
+    break;
+  case 69:
+    push(mapperCommand_);
+    for (auto bank : mapperChr_) push(bank);
+    push(prg6000_); push(prg8_[0]); push(prg8_[1]); push(prg8_[2]);
+    push((ramSelected_ ? 1 : 0) | (ramWriteProtected_ ? 2 : 0) | (irqEnabled_ ? 4 : 0) | (irqCountEnabled_ ? 8 : 0));
+    push(cycleCounter_); push(cycleCounter_ >> 8); push(mirroring_);
+    break;
+  default: break;
+  }
+}
+
+void Cartridge::importMachine(const std::uint8_t* prg, std::size_t prgSize, const std::uint8_t* chr, std::size_t chrSize,
+                              const std::uint8_t* extra, std::size_t extraSize, const std::uint8_t* eeprom, std::size_t eepromSize,
+                              const std::uint8_t* regs, std::size_t regsSize) {
+  if (prgSize && prgSize <= ram_.size()) std::copy_n(prg, prgSize, ram_.begin());
+  if (chrRam_ && chrSize && chrSize <= chr_.size()) std::copy_n(chr, chrSize, chr_.begin());
+  if (mapper_ == 74 && extraSize && extraSize <= extraChr_.size()) std::copy_n(extra, extraSize, extraChr_.begin());
+  if (mapper_ == 16 && eepromSize && eepromSize <= eeprom_.size()) std::copy_n(eeprom, eepromSize, eeprom_.begin());
+  const auto at = [&](std::size_t index) -> std::uint8_t {
+    return index < regsSize ? regs[index] : 0;
+  };
+  switch (mapper_) {
+  case 1:
+    control_ = at(0); writeCount_ = at(1); shift_ = at(2); chrLo_ = at(3); chrHi_ = at(4);
+    prgLo_ = at(6); prgHi_ = at(7); prgBank_ = at(8); mirroring_ = at(9);
+    break;
+  case 2: prgLo_ = at(0); prgHi_ = at(1); break;
+  case 3: case 87: chrBank_ = at(0); break;
+  case 7: prgBank_ = at(0); mirroring_ = at(1); break;
+  case 11: case 66: case 140: prgBank_ = at(0); chrBank_ = at(1); break;
+  case 71: prgLo_ = at(0); mirroring_ = at(1); break;
+  case 4: case 74: case 118:
+    mmc3Select_ = at(0); mmc3PrgMode_ = at(1) != 0; mmc3ChrMode_ = at(2) != 0;
+    ramEnabled_ = at(3) != 0; ramWriteProtected_ = at(4) != 0;
+    irqLatch_ = at(5); irqCounter_ = at(6); irqReload_ = at(7) != 0; irqEnabled_ = at(8) != 0;
+    mmc3Outer_ = at(9); mmc3OuterEnabled_ = at(10) != 0; mirroring_ = at(11);
+    for (std::size_t i = 0; i < mmc3Banks_.size(); ++i) mmc3Banks_[i] = at(13 + i);
+    updateMmc3Mappings();
+    break;
+  case 9:
+    prgBank_ = at(0);
+    for (std::size_t i = 0; i < latchBanks_.size(); ++i) latchBanks_[i] = at(1 + i);
+    latches_[0] = at(5); latches_[1] = at(6); mirroring_ = at(7);
+    break;
+  case 34: prgBank_ = at(1); chrLo_ = at(2); chrHi_ = at(3); break;
+  case 33:
+    prg8_[0] = at(0); prg8_[1] = at(1);
+    for (std::size_t i = 0; i < chr1_.size(); ++i) chr1_[i] = at(2 + i);
+    mirroring_ = at(8);
+    break;
+  case 75:
+    prg8_[0] = at(0); prg8_[1] = at(1); prg8_[2] = at(2);
+    chrLo_ = at(3); chrHi_ = at(4); chrHigh_[0] = at(5); chrHigh_[1] = at(6);
+    break;
+  case 16:
+    prgBank_ = at(0);
+    for (std::size_t i = 0; i < mapperChr_.size(); ++i) mapperChr_[i] = at(1 + i);
+    irqEnabled_ = at(9) != 0;
+    cycleCounter_ = static_cast<std::uint16_t>(at(10) | (at(11) << 8));
+    mirroring_ = at(12);
+    break;
+  case 23: case 25:
+    prg8_[0] = at(0); prg8_[1] = at(1);
+    for (std::size_t i = 0; i < mapperChr_.size(); ++i) mapperChr_[i] = at(2 + i);
+    irqLatch_ = at(10); irqCounter_ = at(11);
+    irqEnabled_ = (at(13) & 1) != 0; irqEnableAfter_ = (at(13) & 2) != 0; irqCycleMode_ = (at(13) & 4) != 0;
+    cpuPrescaler_ = at(14); mirroring_ = at(15);
+    break;
+  case 69:
+    mapperCommand_ = at(0);
+    for (std::size_t i = 0; i < mapperChr_.size(); ++i) mapperChr_[i] = at(1 + i);
+    prg6000_ = at(9); prg8_[0] = at(10); prg8_[1] = at(11); prg8_[2] = at(12);
+    ramSelected_ = (at(13) & 1) != 0; ramWriteProtected_ = (at(13) & 2) != 0;
+    irqEnabled_ = (at(13) & 4) != 0; irqCountEnabled_ = (at(13) & 8) != 0;
+    cycleCounter_ = static_cast<std::uint16_t>(at(14) | (at(15) << 8));
+    mirroring_ = at(16);
+    break;
+  default: break;
+  }
+  ++mapperEpoch_;
+}
+
 } // namespace nes

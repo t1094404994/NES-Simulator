@@ -30,6 +30,27 @@ public:
   int dot() const { return dot_; }
   int frameIndex() const { return frameIndex_; }
   int frameFinished() const { return frameFinished_; }
+  struct View {
+    std::uint8_t ctrl = 0;
+    std::uint8_t mask = 0;
+    std::uint8_t status = 0;
+    std::uint8_t oamAddress = 0;
+    std::uint8_t fineX = 0;
+    std::uint8_t dataBuffer = 0;
+    bool addressLatch = true;
+    bool evenFrame = true;
+    bool suppressVblank = false;
+    int scanline = -1;
+    int dot = 0;
+    int frameFinished = -1;
+    int nmiDelayDots = 0;
+    std::uint16_t address = 0;
+    std::uint16_t tempAddress = 0;
+  };
+  View view() const;
+  void applyView(const View& view);
+  void copyOam(std::uint8_t* destination) const;
+  void replaceOam(const std::uint8_t* source);
   std::uint8_t status() const { return status_; }
   std::uint16_t address() const { return address_; }
   const std::array<std::uint8_t, 256 * 240 * 4>& frame() const { return frame_; }

@@ -72,6 +72,7 @@ export function SiteHeader({ reload = false }: { reload?: boolean }) {
       <nav className="header-nav" aria-label={m.primaryNav}>
         <NavLink href={localePath(locale, '/#library')} reload={reload}>{m.gameList}</NavLink>
         <LanguageSwitch reload={reload} />
+        <NavLink href={localePath(locale, '/account')} reload={reload}>{m.account}</NavLink>
         <NavLink href={localePath(locale, '/play/local')} reload={reload}>
           <span className="header-rom-link">{m.localRom}</span>
         </NavLink>

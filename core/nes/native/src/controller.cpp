@@ -11,6 +11,20 @@ void Controller::reset() {
   buttons_.fill(false);
 }
 
+std::uint8_t Controller::buttonBits() const {
+  std::uint8_t bits = 0;
+  for (std::size_t i = 0; i < buttons_.size(); ++i) {
+    if (buttons_[i]) bits = static_cast<std::uint8_t>(bits | (1u << i));
+  }
+  return bits;
+}
+
+void Controller::applyButtons(std::uint8_t bits, bool strobe) {
+  for (std::size_t i = 0; i < buttons_.size(); ++i) buttons_[i] = (bits & (1u << i)) != 0;
+  strobe_ = strobe;
+  latch();
+}
+
 void Controller::setButton(Button button, bool pressed) {
   const auto index = static_cast<std::size_t>(button);
   if (index >= buttons_.size()) {

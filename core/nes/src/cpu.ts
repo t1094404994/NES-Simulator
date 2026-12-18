@@ -1372,6 +1372,65 @@ export class Cpu{
     return 0;
   }
 
+  public exportExecution(): {
+    pc: number; a: number; x: number; y: number; sp: number; status: number;
+    nmiPending: boolean; cycleFrame: number; irqCounter: number;
+    cyclesWait: number; address: number; addressRel: number; opcode: number;
+    nmiDelay: number; irqFlag: number; irqInProcess: number; halted: boolean;
+    operandHi: number; pageCrossed: boolean; clockCount: number;
+  } {
+    return {
+      pc: this.regPc & 0xffff,
+      a: this.regA & 0xff,
+      x: this.regX & 0xff,
+      y: this.regY & 0xff,
+      sp: this.regSp & 0xff,
+      status: this.status & 0xff,
+      nmiPending: this.nmiPending,
+      cycleFrame: this.cycleFrame | 0,
+      irqCounter: this.irqCounter & 0xffff,
+      cyclesWait: this.cyclesWait & 0xffff,
+      address: this.address & 0xffff,
+      addressRel: this.addressRel & 0xffff,
+      opcode: this.opcode & 0xff,
+      nmiDelay: this.nmiDelay & 0xff,
+      irqFlag: this.irqFlag & 0xff,
+      irqInProcess: this.irqInProcess & 0xff,
+      halted: this.halted,
+      operandHi: this.operandHi & 0xff,
+      pageCrossed: this.pageCrossed,
+      clockCount: this.clockCount >>> 0,
+    };
+  }
+
+  public importExecution(state: ReturnType<Cpu['exportExecution']>, applyTail: boolean): void {
+    this.regPc = state.pc & 0xffff;
+    this.regA = state.a & 0xff;
+    this.regX = state.x & 0xff;
+    this.regY = state.y & 0xff;
+    this.regSp = state.sp & 0xff;
+    this.status = state.status & 0xff;
+    this.nmiPending = state.nmiPending;
+    this.cycleFrame = state.cycleFrame | 0;
+    this.irqCounter = state.irqCounter & 0xffff;
+    if (!applyTail) {
+      this.cyclesWait = 0;
+      this.halted = false;
+      return;
+    }
+    this.cyclesWait = state.cyclesWait & 0xffff;
+    this.address = state.address & 0xffff;
+    this.addressRel = state.addressRel & 0xffff;
+    this.opcode = state.opcode & 0xff;
+    this.nmiDelay = state.nmiDelay & 0xff;
+    this.irqFlag = state.irqFlag & 0xff;
+    this.irqInProcess = state.irqInProcess & 0xff;
+    this.halted = state.halted;
+    this.operandHi = state.operandHi & 0xff;
+    this.pageCrossed = state.pageCrossed;
+    this.clockCount = state.clockCount >>> 0;
+  }
+
   // A = X = SP = 内存 & SP
   private LAS():number{
     const value:number=this.cpuBus.getValue(this.address)&this.regSp;

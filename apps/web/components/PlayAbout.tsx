@@ -8,10 +8,14 @@ export function PlayAbout({
   name,
   locale,
   path,
+  description,
+  related = [],
 }: {
   name: string;
   locale: Locale;
   path: string;
+  description?: string;
+  related?: { href: string; name: string }[];
 }) {
   const messages = messagesFor(locale);
   const other: Locale = locale === 'zh' ? 'en' : 'zh';
@@ -47,7 +51,17 @@ export function PlayAbout({
         </ol>
       </nav>
       <h2>{messages.playAboutTitle}</h2>
-      <p>{messages.playAbout(name)}</p>
+      <p>{description || messages.playAbout(name)}</p>
+      {related.length ? (
+        <>
+          <h3>{messages.related}</h3>
+          <p className="play-about-links">
+            {related.map((item) => (
+              <TransitionLink key={item.href} href={item.href}>{item.name}</TransitionLink>
+            ))}
+          </p>
+        </>
+      ) : null}
       <h3>{messages.playControls}</h3>
       <p>{messages.keyboardHelp}</p>
       <p>{messages.gamepadHelp}</p>

@@ -1,5 +1,5 @@
 export type LibraryView = 'comfortable' | 'compact';
-export type LibrarySort = 'recent' | 'title';
+export type LibrarySort = 'recent' | 'popular' | 'title';
 
 export type PlayerPreferences = {
   speed: string;
@@ -71,7 +71,9 @@ export function readLibraryPreferences(
   const value = readJson(storage, LIBRARY_KEY);
   if (!isRecord(value)) return { ...DEFAULT_LIBRARY };
   return {
-    sort: value.sort === 'title' ? 'title' : DEFAULT_LIBRARY.sort,
+    sort: value.sort === 'title' || value.sort === 'popular' || value.sort === 'recent'
+      ? value.sort
+      : DEFAULT_LIBRARY.sort,
     view: value.view === 'compact' ? 'compact' : DEFAULT_LIBRARY.view,
   };
 }

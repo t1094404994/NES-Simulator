@@ -66,4 +66,7 @@ export class Mapper74 extends Mapper4{
     }
     super.ppuWritePt(busAddress,value);
   }
+
+  public exportExtraChr(): Uint8Array | null { return this.chrRam().slice(); }
+  public importExtraChr(data: Uint8Array): void { this.chrRam().set(data.subarray(0, 2048)); }
 }

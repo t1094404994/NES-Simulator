@@ -1,5 +1,7 @@
 #include "system_bus.h"
 
+#include <algorithm>
+
 namespace nes {
 
 std::uint8_t SystemBus::read(std::uint16_t address) {
@@ -65,6 +67,14 @@ std::array<std::uint8_t, 256> SystemBus::readPage(std::uint8_t page) {
     else result[i] = read(address);
   }
   return result;
+}
+
+void SystemBus::copyRam(std::uint8_t* destination) const {
+  std::copy(ram_.begin(), ram_.end(), destination);
+}
+
+void SystemBus::replaceRam(const std::uint8_t* source) {
+  std::copy_n(source, ram_.size(), ram_.begin());
 }
 
 } // namespace nes

@@ -22,7 +22,8 @@ import {
 } from 'nes-simulator';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useI18n } from '@/app/providers';
-import { deleteBattery, readBattery, writeBattery } from '@/lib/batterySave';
+import { deleteBattery, readBattery, readState, writeBattery, writeState } from '@/lib/batterySave';
+import { pullCloudState, pushCloudState } from '@/lib/player';
 import { readCorePreference, writeCorePreference, readExecutionMode, writeExecutionMode, type CoreKind, type ExecutionMode } from '@/lib/corePreference';
 import { WorkerNes } from '@/lib/workerNes';
 import { localePath, translateError } from '@/lib/i18n';
@@ -38,6 +39,18 @@ const ASPECT_PARTS: Record<NesAspect, readonly [number, number]> = {
   '4:3': [4, 3],
   native: [256, 240],
 };
+
+const KEY_MAP_STORAGE = 'nes_key_map';
+const GAMEPAD_BUTTONS: Array<[number, NesButton]> = [
+  [0, NesButton.A],
+  [1, NesButton.B],
+  [8, NesButton.SELECT],
+  [9, NesButton.START],
+  [12, NesButton.UP],
+  [13, NesButton.DOWN],
+  [14, NesButton.LEFT],
+  [15, NesButton.RIGHT],
+];
 
 const PAD_TO_NES: Record<PadButton, NesButton> = {
   a: NesButton.A,
@@ -169,6 +182,9 @@ function EmulatorPlayer({
   const [selectedCore, setSelectedCore] = useState<CoreKind>(activeCore);
   const [selectedMode, setSelectedMode] = useState<ExecutionMode>(configuration.mode);
   const [coreError, setCoreError] = useState(false);
+  const [swapNote, setSwapNote] = useState('');
+  const [binding, setBinding] = useState<NesButton | null>(null);
+  const [stateNote, setStateNote] = useState('');
   const [modeError, setModeError] = useState(false);
   const [preferenceError, setPreferenceError] = useState(false);
   const [coverVisible, setCoverVisible] = useState(true);
@@ -176,6 +192,12 @@ function EmulatorPlayer({
   const flushSaveRef = useRef<() => void>(() => {});
   const discardSaveRef = useRef<() => void>(() => {});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keyMapRef = useRef<Record<string, NesButton>>({ ...PLAYER1_KEY_MAP });
+  const bindingRef = useRef<NesButton | null>(null);
+  const moduleRef = useRef<WasmModule | null>(configuration.module);
+  const runtimeRef = useRef(configuration);
+  moduleRef.current = configuration.module ?? moduleRef.current;
+  bindingRef.current = binding;
   debugRef.current = debug;
   const speedRef = useRef(speed);
   const audioEnabledRef = useRef(audioEnabled);
@@ -323,17 +345,33 @@ function EmulatorPlayer({
         return;
       }
       const pressed = event.type === 'keydown';
-      const button1 = PLAYER1_KEY_MAP[event.code];
+      if (bindingRef.current && pressed) {
+        event.preventDefault();
+        const button = bindingRef.current;
+        bindingRef.current = null;
+        const next = { ...keyMapRef.current };
+        for (const code of Object.keys(next)) {
+          if (next[code] === button) delete next[code];
+        }
+        next[event.code] = button;
+        keyMapRef.current = next;
+        try { window.localStorage.setItem(KEY_MAP_STORAGE, JSON.stringify(next)); } catch { setPreferenceError(true); }
+        setBinding(null);
+        return;
+      }
+      const active = nesRef.current;
+      if (!active) return;
+      const button1 = keyMapRef.current[event.code];
       const button2 = PLAYER2_KEY_MAP[event.code];
       if (button1 === undefined && button2 === undefined) {
         return;
       }
       event.preventDefault();
       if (button1 !== undefined) {
-        nes.setButton(1, button1, pressed);
+        active.setButton(1, button1, pressed);
       }
       if (button2 !== undefined) {
-        nes.setButton(2, button2, pressed);
+        active.setButton(2, button2, pressed);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -507,27 +545,168 @@ function EmulatorPlayer({
     }
   }
 
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(KEY_MAP_STORAGE);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      const next: Record<string, NesButton> = {};
+      for (const [code, button] of Object.entries(parsed)) {
+        if (button >= NesButton.A && button <= NesButton.RIGHT) next[code] = button;
+      }
+      if (Object.keys(next).length) keyMapRef.current = next;
+    } catch {
+      setPreferenceError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!started) return;
+    let frame = 0;
+    const held = new Map<NesButton, boolean>();
+    const poll = () => {
+      const pads = navigator.getGamepads?.() ?? [];
+      const pad = Array.from(pads).find((item) => item && item.connected);
+      const nes = nesRef.current;
+      if (pad && nes) {
+        const down = new Map<NesButton, boolean>();
+        for (const [index, button] of GAMEPAD_BUTTONS) down.set(button, Boolean(pad.buttons[index]?.pressed));
+        const axisX = pad.axes[0] ?? 0;
+        const axisY = pad.axes[1] ?? 0;
+        if (axisX < -0.5) down.set(NesButton.LEFT, true);
+        if (axisX > 0.5) down.set(NesButton.RIGHT, true);
+        if (axisY < -0.5) down.set(NesButton.UP, true);
+        if (axisY > 0.5) down.set(NesButton.DOWN, true);
+        for (const button of [NesButton.A, NesButton.B, NesButton.SELECT, NesButton.START, NesButton.UP, NesButton.DOWN, NesButton.LEFT, NesButton.RIGHT]) {
+          const pressed = down.get(button) === true;
+          if (held.get(button) !== pressed) {
+            held.set(button, pressed);
+            nes.setButton(1, button, pressed);
+          }
+        }
+      }
+      frame = window.requestAnimationFrame(poll);
+    };
+    frame = window.requestAnimationFrame(poll);
+    return () => window.cancelAnimationFrame(frame);
+  }, [started]);
+
+  async function swapRuntime(core: CoreKind, mode: ExecutionMode) {
+    const previous = nesRef.current;
+    const audio = audioRef.current;
+    if (!previous || !audio || !ready) {
+      setSwapNote(m.swapFailed);
+      return;
+    }
+    const wasRunning = started && !paused;
+    previous.pause();
+    audio.pause();
+    try {
+      const exported = previous.exportState();
+      const state = exported instanceof Promise ? await exported : exported;
+      let module = moduleRef.current;
+      if (core === 'wasm' && mode === 'main' && !module) {
+        const url = supportsWasmExceptions() ? '/nes/nes-core-eh.mjs' : '/nes/nes-core.mjs';
+        module = await loadWasmModule(url);
+        moduleRef.current = module;
+      }
+      const next = mode === 'worker' ? new WorkerNes(core) : module && core === 'wasm' ? new WasmNes(module) : new Nes();
+      next.onFrame = (frame) => drawRef.current(frame);
+      next.onPresent = () => screenRef.current?.present();
+      next.onAudio = (frame) => audio.push(frame);
+      next.onStats = (stats) => setStats({ presentFps: Math.round(stats.presentFps), simFps: Math.round(stats.simFps) });
+      if (next instanceof WasmNes || next instanceof WorkerNes) {
+        next.onError = (err) => {
+          audio.pause();
+          setPaused(true);
+          if (onErrorRef.current) onErrorRef.current(err.message);
+          else setError(err.message);
+        };
+      }
+      next.setDebug(debugRef.current);
+      next.setSpeed(Number(speedRef.current));
+      next.setAudioEnabled(audioEnabledRef.current);
+      const ok = await next.loadRom(rom.slice(0));
+      if (!ok) throw new Error('UNRECOGNIZED_ROM');
+      next.importState(state);
+      if (previous instanceof WorkerNes) void previous.finish();
+      else previous.dispose();
+      nesRef.current = next;
+      runtimeRef.current = { core, mode, module };
+      writeCorePreference(window.localStorage, window.history, window.location.href, core);
+      writeExecutionMode(window.localStorage, mode);
+      setSelectedCore(core);
+      setSelectedMode(mode);
+      setSwapNote('');
+      next.requestKeyframe();
+      next.redraw();
+      if (wasRunning) {
+        audio.resume();
+        next.start();
+        setPaused(false);
+      }
+    } catch {
+      audio.resume();
+      if (wasRunning) previous.start();
+      setSwapNote(m.swapFailed);
+    }
+  }
+
   function applyCore(value: string) {
     if (value !== 'js' && value !== 'wasm') {
       setCoreError(true);
       return;
     }
-    try {
-      writeCorePreference(window.localStorage, window.history, window.location.href, value);
-      setSelectedCore(value);
-      setCoreError(false);
-    } catch {
-      setCoreError(true);
-    }
+    setCoreError(false);
+    void swapRuntime(value, runtimeRef.current.mode);
   }
 
   function applyMode(value: string) {
     if (value !== 'main' && value !== 'worker') { setModeError(true); return; }
+    setModeError(false);
+    void swapRuntime(runtimeRef.current.core, value);
+  }
+
+  async function saveSlot(slot: number) {
+    const nes = nesRef.current;
+    if (!nes) return;
     try {
-      writeExecutionMode(window.localStorage, value);
-      setSelectedMode(value);
-      setModeError(false);
-    } catch { setModeError(true); }
+      const exported = nes.exportState();
+      const bytes = exported instanceof Promise ? await exported : exported;
+      await writeState(romSaveKey(rom), slot, bytes);
+      void pushCloudState(romSaveKey(rom), slot, bytes);
+      setStateNote(m.stateSaved);
+    } catch {
+      setStateNote(m.stateFailed);
+    }
+  }
+
+  async function loadSlot(slot: number) {
+    const nes = nesRef.current;
+    if (!nes) return;
+    try {
+      const key = romSaveKey(rom);
+      let bytes = await readState(key, slot);
+      if (!bytes) bytes = await pullCloudState(key, slot);
+      if (!bytes) {
+        setStateNote(m.stateMissing);
+        return;
+      }
+      await writeState(key, slot, bytes);
+      nes.importState(bytes);
+      nes.requestKeyframe();
+      nes.redraw();
+      setStateNote(m.stateSaved);
+    } catch {
+      setStateNote(m.stateFailed);
+    }
+  }
+
+  function toggleFullscreen() {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void stage.requestFullscreen();
   }
 
   function begin() {
@@ -625,7 +804,17 @@ function EmulatorPlayer({
             {battery ? (
               <Button variant="soft" color="gray" disabled={!ready} onClick={clearSave}>{m.clearSave}</Button>
             ) : null}
+            <Button variant="soft" disabled={!ready} onClick={toggleFullscreen}>{m.fullscreen}</Button>
           </div>
+          <Flex gap="2" wrap="wrap">
+            {[1, 2, 3].map((slot) => (
+              <Flex key={slot} gap="1">
+                <Button size="1" variant="soft" disabled={!ready} onClick={() => void saveSlot(slot)}>{m.saveState} {slot}</Button>
+                <Button size="1" variant="outline" disabled={!ready} onClick={() => void loadSlot(slot)}>{m.loadState} {slot}</Button>
+              </Flex>
+            ))}
+          </Flex>
+          {stateNote ? <Text size="1" color="gray">{stateNote}</Text> : null}
           <Flex direction="column" gap="1">
             <Text size="2" color="gray">{m.speed}</Text>
             <Select.Root value={speed} onValueChange={applySpeed}>
@@ -701,7 +890,8 @@ function EmulatorPlayer({
               </MenuSelect>
             </Select.Root>
             <Text size="1" color="gray">{m.coreActive(CORE_LABEL[activeCore])}</Text>
-            <Text size="1" color={selectedCore === activeCore ? 'gray' : 'orange'}>{m.coreRestart}</Text>
+            <Text size="1" color="gray">{m.coreRestart}</Text>
+            {swapNote ? <Text size="1" color="red">{swapNote}</Text> : null}
             {coreError ? <Text size="1" color="red">{m.coreSettingFailed}</Text> : null}
           </Flex>
           <Flex direction="column" gap="1">
@@ -713,8 +903,29 @@ function EmulatorPlayer({
                 <Select.Item value="worker">{m.executionWorker}</Select.Item>
               </MenuSelect>
             </Select.Root>
-            <Text size="1" color="gray">{m.coreActive(configuration.mode === 'worker' ? m.executionWorker : m.executionMain)}</Text>
-            <Text size="1" color={selectedMode === configuration.mode ? 'gray' : 'orange'}>{m.coreRestart}</Text>
+            <Text size="1" color="gray">{m.coreActive(selectedMode === 'worker' ? m.executionWorker : m.executionMain)}</Text>
+            <Text size="1" color="gray">{m.coreRestart}</Text>
+            <Button size="1" variant="soft" onClick={() => {
+              keyMapRef.current = { ...PLAYER1_KEY_MAP };
+              window.localStorage.removeItem(KEY_MAP_STORAGE);
+              setBinding(null);
+            }}>{m.resetKeys}</Button>
+            <Flex gap="1" wrap="wrap">
+              {([
+                [NesButton.A, 'A'],
+                [NesButton.B, 'B'],
+                [NesButton.SELECT, 'Select'],
+                [NesButton.START, 'Start'],
+                [NesButton.UP, '↑'],
+                [NesButton.DOWN, '↓'],
+                [NesButton.LEFT, '←'],
+                [NesButton.RIGHT, '→'],
+              ] as const).map(([button, label]) => (
+                <Button key={button} size="1" variant={binding === button ? 'solid' : 'outline'} onClick={() => setBinding(button)}>
+                  {binding === button ? m.pressKey : label}
+                </Button>
+              ))}
+            </Flex>
             {modeError ? <Text size="1" color="red">{m.executionSettingFailed}</Text> : null}
           </Flex>
         </section>

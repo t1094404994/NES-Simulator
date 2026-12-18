@@ -62,4 +62,12 @@ export class Mapper87 implements Mapper{
       this.chRam[busAddress&0x1fff]=value;
     }
   }
+
+  public exportRegisters(): Uint8Array { return Uint8Array.of(this.chrBank & 255); }
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 1) throw new Error('invalid mapper state');
+    this.chrBank = data[0];
+  }
+  public exportChrRam(): Uint8Array | null { return this.vromUint8Array ? null : this.chRam.slice(); }
+  public importChrRam(data: Uint8Array): void { if (!this.vromUint8Array) this.chRam.set(data.subarray(0, this.chRam.length)); }
 }

@@ -88,4 +88,13 @@ export class Mapper2 implements Mapper{
       console.warn(busAddress+':'+value+'卡带ROM不能写入');
     }
   }
+
+  public exportRegisters(): Uint8Array { return Uint8Array.of(this.prgSelect16kbLo & 255, this.prgSelect16kbHi & 255); }
+  public importRegisters(data: Uint8Array): void {
+    if (data.length !== 2) throw new Error('invalid mapper state');
+    this.prgSelect16kbLo = data[0];
+    this.prgSelect16kbHi = data[1];
+  }
+  public exportChrRam(): Uint8Array | null { return this.chRamPtrUint8Array ? this.chRamPtrUint8Array.slice() : null; }
+  public importChrRam(data: Uint8Array): void { this.chRamPtrUint8Array?.set(data.subarray(0, this.chRamPtrUint8Array.length)); }
 }

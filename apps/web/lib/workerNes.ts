@@ -36,6 +36,8 @@ export class WorkerNes {
   private loadReject: ((error: Error) => void) | null = null;
   private disposeResolve: ((save: Uint8Array | null) => void) | null = null;
   private disposeReject: ((error: Error) => void) | null = null;
+  private stateResolve: ((bytes: Uint8Array) => void) | null = null;
+  private stateReject: ((error: Error) => void) | null = null;
 
   constructor(core: CoreKind) {
     this.core = core;
@@ -55,6 +57,8 @@ export class WorkerNes {
     this.loadResolve = this.loadReject = null;
     this.disposeReject?.(error);
     this.disposeResolve = this.disposeReject = null;
+    this.stateReject?.(error);
+    this.stateResolve = this.stateReject = null;
     if (this.closing) this.worker.terminate();
     else this.onError?.(error);
   }
@@ -77,6 +81,11 @@ export class WorkerNes {
       this.worker.terminate();
       this.disposeResolve?.(message.save);
       this.disposeResolve = this.disposeReject = null;
+      return;
+    }
+    if (message.type === 'state') {
+      this.stateResolve?.(message.bytes);
+      this.stateResolve = this.stateReject = null;
       return;
     }
     if (message.type === 'snapshot') {
@@ -185,6 +194,20 @@ export class WorkerNes {
   hasBattery(): boolean { return this.battery; }
   beginReset(): void { this.resetting = true; this.generation += 1; }
   exportSave(): Uint8Array | null { return this.save?.slice() ?? null; }
+  exportState(): Promise<Uint8Array> {
+    if (!this.loaded) return Promise.reject(new Error('no ROM'));
+    return new Promise((resolve, reject) => {
+      this.stateResolve = resolve;
+      this.stateReject = reject;
+      this.send({ type: 'exportState' });
+    });
+  }
+
+  importState(bytes: Uint8Array): void {
+    this.send({ type: 'importState', bytes: bytes.slice() });
+    this.requestKeyframe();
+  }
+
   importSave(bytes: Uint8Array): void {
     this.save = bytes.slice();
     this.send({ type: 'import', bytes: bytes.slice() });

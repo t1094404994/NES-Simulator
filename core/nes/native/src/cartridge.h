@@ -27,6 +27,12 @@ public:
   nes_status saveSize(std::size_t* size) const;
   nes_status exportSave(std::uint8_t* data, std::size_t capacity) const;
   nes_status importSave(const std::uint8_t* data, std::size_t size);
+  void exportMachine(std::vector<std::uint8_t>& prg, std::vector<std::uint8_t>& chr,
+                     std::vector<std::uint8_t>& extra, std::vector<std::uint8_t>& eeprom,
+                     std::vector<std::uint8_t>& regs) const;
+  void importMachine(const std::uint8_t* prg, std::size_t prgSize, const std::uint8_t* chr, std::size_t chrSize,
+                     const std::uint8_t* extra, std::size_t extraSize, const std::uint8_t* eeprom, std::size_t eepromSize,
+                     const std::uint8_t* regs, std::size_t regsSize);
   bool hasBattery() const { return battery_; }
   std::uint8_t mapperNumber() const { return mapper_; }
   bool isMmc3() const { return mapper_ == 4 || mapper_ == 74 || mapper_ == 118; }

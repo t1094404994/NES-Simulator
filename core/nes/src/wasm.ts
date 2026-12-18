@@ -25,6 +25,9 @@ export interface WasmModule {
   _nes_export_save(handle: number, data: number, size: number): number;
   _nes_import_save(handle: number, data: number, size: number): number;
   _nes_take_save_dirty(handle: number, dirty: number): number;
+  _nes_get_state_size?(handle: number, size: number): number;
+  _nes_export_state?(handle: number, data: number, size: number): number;
+  _nes_import_state?(handle: number, data: number, size: number): number;
 }
 
 type ModuleFactory = (options?: { wasmBinary?: Uint8Array }) => Promise<WasmModule>;
@@ -156,6 +159,31 @@ export class WasmNes {
     } finally {
       this.module._free(pointer);
     }
+  }
+
+  exportState(): Uint8Array {
+    if (!this.loaded) throw new Error('no ROM');
+    const sizeOf = this.module._nes_get_state_size;
+    const exportState = this.module._nes_export_state;
+    if (!sizeOf || !exportState) throw new Error('WASM core lacks machine state; rebuild it');
+    this.check(sizeOf(this.handle, this.scratch), 'Getting machine state size');
+    const size = this.module.HEAPU32[this.scratch >>> 2];
+    const pointer = this.module._malloc(size);
+    if (!pointer) throw new Error('Unable to allocate WASM state buffer');
+    try {
+      this.check(exportState(this.handle, pointer, size), 'Exporting machine state');
+      return this.module.HEAPU8.slice(pointer, pointer + size);
+    } finally {
+      this.module._free(pointer);
+    }
+  }
+
+  importState(bytes: Uint8Array): void {
+    const importState = this.module._nes_import_state;
+    if (!importState) throw new Error('WASM core lacks machine state; rebuild it');
+    this.withBytes(bytes, (pointer) =>
+      this.check(importState(this.handle, pointer, bytes.length), 'Importing machine state'));
+    this.frameEncoder.requestKeyframe();
   }
 
   importSave(bytes: Uint8Array): void {
