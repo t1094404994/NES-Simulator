@@ -37,13 +37,6 @@ export function shareImagePath(
   return `${SITE_URL}/og.png?${params.toString()}`;
 }
 
-function absoluteAsset(url: string): string {
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return url;
-  }
-  return `${SITE_URL}${url.startsWith('/') ? url : `/${url}`}`;
-}
-
 export function pageMeta(input: {
   title: string;
   heading?: string;
@@ -59,7 +52,7 @@ export function pageMeta(input: {
   const bareTitle = input.absoluteTitle || input.title === SITE_NAME;
   const shareTitle = input.heading ?? input.title;
   const imageAlt = input.imageAlt ?? shareTitle;
-  const imageUrl = absoluteAsset(input.image ?? shareImagePath(input.locale));
+  const imageUrl = input.image ?? shareImagePath(input.locale);
   const shareImage = {
     url: imageUrl,
     alt: imageAlt,

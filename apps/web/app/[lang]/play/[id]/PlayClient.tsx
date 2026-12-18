@@ -36,11 +36,13 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
   const coverTransitionName = game
     ? `game-cover-${game.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
     : undefined;
-  const shareUrl = absoluteUrl(locale, initialGame ? gamePublicPath(initialGame) : `/play/${routeKey}`);
+  const [sharePath, setSharePath] = useState(initialGame ? gamePublicPath(initialGame) : `/play/${routeKey}`);
+  const shareUrl = absoluteUrl(locale, sharePath);
 
   useEffect(() => {
     let cancel = false;
     const knownGame = initialGame ?? peekGame(routeKey);
+    setSharePath(knownGame ? gamePublicPath(knownGame) : `/play/${routeKey}`);
     if (knownGame) {
       rememberGame(knownGame);
       setTitle(gameTitle(knownGame, locale));
@@ -73,6 +75,7 @@ export function PlayClient({ initialGame }: { initialGame: GameItem | null }) {
       }
       if (!cancel) {
         rememberGame(game);
+        setSharePath(gamePublicPath(game));
         try {
           rememberRecentGame(window.localStorage, game.id);
         } catch {

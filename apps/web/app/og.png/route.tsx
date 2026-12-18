@@ -6,31 +6,22 @@ import type { ReactElement } from 'react';
 import { serverApiBase } from '@/lib/api';
 import { fetchGame } from '@/lib/games';
 import { messagesFor, type Locale } from '@/lib/i18n';
+import { coverDisposition, shareImageCacheControl, type CoverDisposition } from '@/lib/ogCard';
 
 export const runtime = 'nodejs';
 
 const size = { width: 1200, height: 630 };
 const fontName = 'Noto Sans SC';
 
-function isRasterImage(type: string | null, bytes: ArrayBuffer): boolean {
-  if (type?.includes('webp') || type?.includes('svg')) return false;
-  if (bytes.byteLength < 8) return false;
-  const view = new Uint8Array(bytes, 0, 12);
-  const png = view[0] === 0x89 && view[1] === 0x50 && view[2] === 0x4e && view[3] === 0x47;
-  const jpeg = view[0] === 0xff && view[1] === 0xd8;
-  const gif = view[0] === 0x47 && view[1] === 0x49 && view[2] === 0x46;
-  return png || jpeg || gif;
-}
-
-async function loadCover(game: GameItem): Promise<ArrayBuffer | null> {
-  if (!game.coverUrl) return null;
+async function loadCover(game: GameItem): Promise<{ disposition: CoverDisposition; bytes: ArrayBuffer | null }> {
+  if (!game.coverUrl) return { disposition: 'absent', bytes: null };
   try {
     const response = await fetch(joinCover(serverApiBase(), game.coverUrl));
-    if (!response.ok) return null;
-    const bytes = await response.arrayBuffer();
-    return isRasterImage(response.headers.get('content-type'), bytes) ? bytes : null;
+    const bytes = response.ok ? await response.arrayBuffer() : new ArrayBuffer(0);
+    const disposition = coverDisposition(response.status, response.headers.get('content-type'), bytes);
+    return { disposition, bytes: disposition === 'ready' ? bytes : null };
   } catch {
-    return null;
+    return { disposition: 'unavailable', bytes: null };
   }
 }
 
@@ -203,13 +194,13 @@ async function readFont(): Promise<Buffer> {
   throw missing;
 }
 
-function imageResponse(element: ReactElement, font: Buffer) {
+function imageResponse(element: ReactElement, font: Buffer, disposition: CoverDisposition) {
   const image = new ImageResponse(element, {
     ...size,
     fonts: [{ name: fontName, data: font, weight: 400, style: 'normal' }],
   });
   image.headers.set('Content-Type', 'image/png');
-  image.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+  image.headers.set('Cache-Control', shareImageCacheControl(disposition));
   return image;
 }
 
@@ -228,14 +219,20 @@ export async function GET(request: Request) {
 
   if (gameKey) {
     const game = await fetchGame(gameKey);
-    const cover = game ? await loadCover(game) : null;
-    if (game && cover) {
-      return imageResponse(
-        <ShareCard heading={gameTitle(game, locale)} subtitle={messages.shareTagline} cover={cover} />,
-        font,
-      );
+    if (game) {
+      const cover = await loadCover(game);
+      if (cover.disposition === 'ready' && cover.bytes) {
+        return imageResponse(
+          <ShareCard heading={gameTitle(game, locale)} subtitle={messages.shareTagline} cover={cover.bytes} />,
+          font,
+          'ready',
+        );
+      }
+      if (cover.disposition === 'unavailable') {
+        return imageResponse(<ShareCard heading={site.heading} subtitle={site.subtitle} cover={null} />, font, 'unavailable');
+      }
     }
   }
 
-  return imageResponse(<ShareCard heading={site.heading} subtitle={site.subtitle} cover={null} />, font);
+  return imageResponse(<ShareCard heading={site.heading} subtitle={site.subtitle} cover={null} />, font, 'absent');
 }

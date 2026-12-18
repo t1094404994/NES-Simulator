@@ -1,6 +1,6 @@
 'use client';
 
-import { gameTitle } from '@nes/shared';
+import { gamePublicPath, gameTitle } from '@nes/shared';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/app/providers';
@@ -22,18 +22,21 @@ export default function PlayLoading() {
   const pathname = usePathname();
   const id = playId(pathname);
   const { locale } = useI18n();
-  const shareUrl = absoluteUrl(locale, stripLocale(pathname));
+  const routePath = stripLocale(pathname);
+  const [sharePath, setSharePath] = useState(routePath);
+  const shareUrl = absoluteUrl(locale, sharePath);
   const [title, setTitle] = useState('');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    const known = peekGame(id);
+    const known = id ? peekGame(id) : null;
+    setSharePath(known ? gamePublicPath(known) : routePath);
     if (!known) {
       return;
     }
     setTitle(gameTitle(known, locale));
     setCoverUrl(coverSrc(known.coverUrl));
-  }, [id, locale]);
+  }, [id, locale, routePath]);
 
   return <PlayShell title={title} shareUrl={shareUrl} coverUrl={coverUrl} />;
 }

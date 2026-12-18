@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { coverDisposition, shareImageCacheControl, STABLE_SHARE_CACHE, TRANSIENT_SHARE_CACHE } from '../lib/ogCard.ts';
 import { pageMeta, shareImagePath, SITE_URL } from '../lib/seo.ts';
 
 test('shareImagePath selects the language, local page, or game card', () => {
@@ -35,6 +36,17 @@ test('pageMeta shares the heading and an absolute 1200x630 png', () => {
   assert.equal(twitterImage?.url, image);
   assert.equal(twitterImage?.width, 1200);
   assert.equal(twitterImage?.height, 630);
+});
+
+test('a failed cover is not cached as a stable share image', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]).buffer;
+  assert.equal(coverDisposition(200, 'image/png', png), 'ready');
+  assert.equal(shareImageCacheControl('ready'), STABLE_SHARE_CACHE);
+  assert.equal(coverDisposition(200, 'image/webp', png), 'absent');
+  assert.equal(shareImageCacheControl('absent'), STABLE_SHARE_CACHE);
+  assert.equal(coverDisposition(503, 'image/png', png), 'unavailable');
+  assert.equal(shareImageCacheControl('unavailable'), TRANSIENT_SHARE_CACHE);
+  assert.equal(TRANSIENT_SHARE_CACHE.includes('86400'), false);
 });
 
 test('pageMeta uses the document title when no heading is given', () => {

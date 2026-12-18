@@ -62,13 +62,10 @@ export function SharePage({
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [canSystemShare, setCanSystemShare] = useState(false);
-  const [showQr, setShowQr] = useState(false);
+  const [canSystemShare, setCanSystemShare] = useState<boolean | null>(null);
 
   useEffect(() => {
-    const systemShare = typeof navigator.share === 'function';
-    setCanSystemShare(systemShare);
-    setShowQr(!systemShare);
+    setCanSystemShare(typeof navigator.share === 'function');
   }, []);
 
   useEffect(() => {
@@ -144,7 +141,7 @@ export function SharePage({
               </a>
             ))}
           </div>
-          {showQr ? (
+          {canSystemShare === false ? (
             <div className="share-qr-block">
               <QrCode value={url} label={m.shareWechatHint} />
               <p className="share-qr-hint">{m.shareWechatHint}</p>
